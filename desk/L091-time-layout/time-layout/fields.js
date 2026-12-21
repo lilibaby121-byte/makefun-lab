@@ -1,7 +1,8 @@
 // L091-time-layout: the per-element field readers of Go time.Parse (see ./parse.js for the
 // whole). Each handler consumes its element from st.value and answers null, 'bad' for a syntax
-// failure, or the name of the field that is out of range; Go reports a range failure ahead of a
-// syntax failure in the same element, so a handler that sets both answers the range name.
+// failure, or the name of the field that is out of range. A numeric element is read at its
+// layout width first (getnum fixed or not, as Go): failing that is 'bad' (cannot parse), and
+// only a value actually read is range-checked.
 
 import {
   LONG_DAY_NAMES, LONG_MONTH_NAMES, SHORT_DAY_NAMES, SHORT_MONTH_NAMES, getnum, getnum3, nextStdChunk,
@@ -56,12 +57,11 @@ function parseNanoseconds(value, nbytes) {
 }
 
 // A numeric field through getnum: sets st[field], returns a range name, 'bad', or null.
+// Width/syntax failure is 'bad' alone; the range test runs only on a value read, as Go's does
+// (err == nil guards each rangeErr), so "2017-6-2" against "01" is cannot parse, not range.
 function numField(st, field, fixed, rangeName, outOfRange) {
   const got = getnum(st.value, fixed);
-  if (got === null) {
-    st[field] = 0;
-    return outOfRange(0) ? rangeName : 'bad';
-  }
+  if (got === null) return 'bad';
   st[field] = got.n;
   st.value = got.rest;
   return outOfRange(got.n) ? rangeName : null;

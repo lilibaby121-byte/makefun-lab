@@ -56,6 +56,15 @@ test('parse_ns: Go error words', () => {
     'parsing time "2020/01/01" as "2006-01-02": cannot parse "/01/01" as "-"');
   parseFails('2006-01-02', '2020-01-01x', 'parsing time "2020-01-01x": extra text: "x"');
   parseFails('15:04:05', '24:00:00', 'parsing time "24:00:00": hour out of range');
+  // Width failure is cannot parse from the element's start; only a value read is range-checked.
+  parseFails('2006-01-02', '2017-6-2',
+    'parsing time "2017-6-2" as "2006-01-02": cannot parse "6-2" as "01"');
+  parseFails('2006-01-02', '2017-06-2',
+    'parsing time "2017-06-2" as "2006-01-02": cannot parse "2" as "02"');
+  parseFails('2006-01-02', '2017-13-02', 'parsing time "2017-13-02": month out of range');
+  parseFails('15:04', '09:0', 'parsing time "09:0" as "15:04": cannot parse "0" as "04"');
+  // stdHour ("15") is variable-width in Go: "9:00" parses (year 0, so OPA's ns range rejects).
+  parseFails('15:04', '9:00', 'time outside of valid range');
   parseFails('002 2006', '366 2019', 'parsing time "366 2019": day-of-year out of range');
   parseFails('2006-01-02T15:04:05Z07:00', '1677-09-21T00:12:43.145224191-00:00',
     'time outside of valid range');
