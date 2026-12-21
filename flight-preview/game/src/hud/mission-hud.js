@@ -215,10 +215,11 @@ export function drawHud(ctx, width, height, game) {
   ctx.font = '800 20px system-ui, sans-serif';
   ctx.fillText(missionObjective(mission, game), 38, 80);
   ctx.font = '800 19px system-ui, sans-serif';
+  if (mission.stage === 'sprint') ctx.font = '800 17px system-ui, sans-serif';
   ctx.fillText(mission.stage === 'canyon'
     ? `GATES ${mission.canyonGatesPassed}/3 · POD ${String(game.cargo?.phase ?? 'carried').toUpperCase()}`
     : mission.stage === 'sprint'
-      ? `RINGS ${game.ringsPassed}/${game.rings.length} · ${sprintClockText(mission)}`
+      ? `RINGS ${game.ringsPassed}/${game.rings.length} · ${sprintClockText(mission)} · FUEL ${Math.round(state.fuel)}% · BINGO ${Math.max(1, Math.round(state.fuel * 0.129))}m`
       : `SCORE ${game.score} · LAND SOFT`, 38, 110);
   if (mission.stage === 'sprint' && game.rings[game.nextRingIndex]) {
     const next = game.rings[game.nextRingIndex];
@@ -464,7 +465,7 @@ export function drawEndScreen(ctx, width, height, game) {
   drawSortieDebrief(ctx, width, height, game);
   ctx.fillStyle = PALETTE.hudAccent;
   ctx.font = '800 20px system-ui, sans-serif';
-  ctx.fillText('Press R or click to fly again', width / 2, height * 0.36 + 372);
+  ctx.fillText('Press R or click to fly again', width / 2, height * 0.36 + 398);
 }
 
 // Pause / help overlay: controls and scoring rules over a dimmed scene,
@@ -510,7 +511,7 @@ export function drawPauseHelpOverlay(ctx, width, height, game) {
 // Sortie debrief: the scored breakdown panel behind the end screen —
 // rings, sprint clock, landing grade and what the frame brought home.
 export function drawSortieDebrief(ctx, width, height, game) {
-  const w = Math.min(560, width * 0.56), h = 330;
+  const w = Math.min(560, width * 0.56), h = 356;
   const x = width / 2 - w / 2, y = height * 0.36;
   panel(ctx, x, y, w, h, 18);
   ctx.textAlign = 'left';
@@ -518,13 +519,13 @@ export function drawSortieDebrief(ctx, width, height, game) {
   ctx.font = '800 15px system-ui, sans-serif';
   ctx.fillText('SORTIE DEBRIEF · EMBER COAST', x + 30, y + 38);
   const rows = [
-    ['Rings threaded', `${game.ringsPassed} / ${game.rings.length}`],
-    ['Sprint time', `${game.mission.sprintSeconds.toFixed(0)}s${game.mission.sprintParBonus ? ' · inside par +' + game.mission.sprintParBonus : ''}`],
+    ['RINGS', `${game.ringsPassed} / ${game.rings.length}`],
+    ['Sprint', `${game.mission.sprintSeconds.toFixed(0)}s${game.mission.sprintParBonus ? ' · inside par +' + game.mission.sprintParBonus : ''}`],
     ['Boost burned', `${game.mission.boostSeconds.toFixed(0)}s on the burner`],
     ['Cargo drop', game.mission.cargoNote || '—'],
     ['Landing grade', game.mission.landingGrade || '—'],
-    ['Fuel brought home', `${Math.round(game.state.fuel)}%`],
-    ['Hull brought home', `${Math.round(game.state.hull)}%`],
+    ['FUEL%', `${Math.round(game.state.fuel)}%`],
+    ['HULL%', `${Math.round(game.state.hull)}%`],
   ];
   ctx.font = '600 16.5px system-ui, sans-serif';
   rows.forEach(([label, value], i) => {

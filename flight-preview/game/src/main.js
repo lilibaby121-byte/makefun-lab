@@ -458,20 +458,28 @@ function stageDemoScene(mode) {
   const s = game.state;
   game.demoBoost = false;
   game.banner = '';
-  if (mode === 'missions' || mode === '2') {
-    // Mission-select screen over the coast attract flight.
-    game.phase = 'title';
-    s.x = -900; s.y = 340; s.z = -1800; s.heading = 0.25; s.roll = 0.3;
-    s.speed = 74; s.throttle = 0.72; s.fuel = 100; s.hull = 100;
-    game.sunHeight = 0.55;
-  } else if (mode === 'cargo' || mode === '3') {
+  if (mode === 'debrief' || mode === '4') {
+    // Crash debrief card over the coast: RINGS, Sprint, FUEL%, HULL%
+    // and FINAL SCORE in one panel, R to refly.
+    game.phase = 'ended'; game.won = false;
+    game.endMessage = 'HULL LOST ON EMBER RIDGE';
+    s.x = -500; s.y = 260; s.z = -2400; s.heading = -0.3; s.roll = 0.2;
+    s.speed = 0; s.throttle = 0; s.fuel = 23; s.hull = 0;
+    game.rings.slice(0, 5).forEach((ring) => { ring.passed = true; });
+    game.nextRingIndex = 5; game.ringsPassed = 5;
+    game.mission.sprintSeconds = 178; game.mission.boostSeconds = 21;
+    game.mission.cargoNote = 'pod aboard — never dropped';
+    game.mission.landingGrade = '— (ditched)';
+    game.score = 9840; game.elapsed = 301;
+    game.sunHeight = 0.3;
+  } else if (mode === 'cargo' || mode === 'boost' || mode === '2') {
     // Mission 2 cargo drop: pod just released under its drogue, the
     // Platform Gate ahead and the DZ bullseye beyond/below it.
     // Burner lit, wing at full 45-degree sweep, rear three-quarter:
     // the geometry change and the fuel decision in one frame.
     s.x = -2472; s.y = 168; s.z = -9420; s.heading = 0.03; s.roll = 0.42; s.pitch = -0.02;
     s.speed = 104; s.throttle = 0.97; s.verticalSpeed = -0.6;
-    s.fuel = 26; s.hull = 46;
+    s.fuel = 38; s.hull = 46;
     s.boosting = true; s.boostBlend = 1; s.wingSweep = 1; s.focalPunch = 1;
     game.demoBoost = true;
     game.cameraFraming = 'close';
@@ -486,18 +494,13 @@ function stageDemoScene(mode) {
     game.score = 10250; game.elapsed = 268;
     towerTransmission(game.radio, 'FUEL LOW — YOUR CALL', 99);
     game.sunHeight = 0.34;
-    game.banner = 'FUEL 26% · DROP OR RTB?';
-    game.decision = {
-      question: 'FUEL 26% · DROP OR RTB?',
-      pushOn: 'PUSH: DROP = +1800',
-      turnHome: 'RTB: SAVE THE HULL',
-    };
-  } else if (mode === 'skid' || mode === 'rtb' || mode === 'approach' || mode === '4') {
+    game.banner = 'BOOST · WING SWEPT 45°';
+  } else if (mode === 'skid' || mode === 'rtb' || mode === 'approach' || mode === '3') {
     // Hard landing on runway 36: too fast, firm, dust boiling off the
     // gear as she skids — landing judgement made visible, aircraft
     // intact and still flying the sortie home. No wreckage.
     s.x = 8; s.y = 24; s.z = 645; // gear just kissing the threshold, dust boiling s.heading = 0.035; s.roll = 0.17; s.pitch = -0.03;
-    s.speed = 84; s.throttle = 0.25; s.verticalSpeed = -6.5;
+    s.speed = 58; s.throttle = 0.18; s.verticalSpeed = -6.5;
     s.fuel = 26; s.hull = 58;
     s.grounded = false; s.groundRoll = false;
     s.touchdown = { centrelineOffset: 8, z: 645, verticalSpeed: -6.5, speed: 84, inZone: true, skid: true };
@@ -513,7 +516,7 @@ function stageDemoScene(mode) {
     game.score = 11480; game.elapsed = 386;
     towerTransmission(game.radio, 'TOO FAST — SKID!', 99);
     game.sunHeight = 0.26; // dusk: runway edge lights + PAPI carry the frame
-    game.banner = 'HARD LANDING · SKID!';
+    game.banner = 'TOUCHDOWN · FLAPS FULL · SKID';
     for (let i = 0; i < 150; i++) spawnSkidDust(1);
     // Age the dust plume so it trails behind the gear in the capture.
     for (const particle of game.particles) {
@@ -522,21 +525,22 @@ function stageDemoScene(mode) {
       particle.z += particle.vz * age; particle.life -= age * 0.55;
       particle.y = 9 + Math.random() * 7; // dust hugs the runway surface
     }
-  } else { // cover: aircraft, Home Gate and runway stacked on one axis,
-    // low and boosting through the hero framing, city lights + snow ridge
-    s.x = -10; s.y = 188; s.z = 1175; s.heading = 0.03; s.roll = -0.11; s.pitch = -0.03;
-    s.speed = 96; s.throttle = 0.97; s.verticalSpeed = -1.72;
-    s.fuel = 51; s.hull = 90;
+  } else { // cover: low over the sea cliff, banked 35 degrees in the
+    // upper third, gold Lighthouse Ring dead ahead, lighthouse mid-
+    // ground, ridge behind, horizon off-centre, vapour arcing off tips
+    s.x = -515; s.y = 345; s.z = -2580; s.heading = -0.33; s.roll = -0.62; s.pitch = -0.04;
+    s.speed = 92; s.throttle = 0.9; s.verticalSpeed = 3.2;
+    s.fuel = 62; s.hull = 94;
+    s.boosting = true; s.boostBlend = 0.7; s.wingSweep = 0.8;
     game.cameraFraming = 'hero';
-    game.rings.slice(0, 5).forEach((ring) => { ring.passed = true; });
-    game.nextRingIndex = 5; game.ringsPassed = 5;
-    game.mission.sprintSeconds = 178;
-    game.score = 7340; game.elapsed = 178;
-    game.sunHeight = 0.5;
+    game.rings[0].passed = true;
+    game.nextRingIndex = 1; game.ringsPassed = 1;
+    game.mission.sprintSeconds = 64;
+    game.score = 2410; game.elapsed = 64;
+    game.sunHeight = 0.3;
     game.demoBoost = true;
-    s.boosting = true; s.boostBlend = 1;
-    towerTransmission(game.radio, 'HOME GATE — RUNWAY CLEAR', 99);
-    game.banner = 'MISSION 1: RING RUNNER';
+    towerTransmission(game.radio, 'LIGHTHOUSE RING — BANK LEFT', 99);
+    game.banner = '';
   }
   s.wind = sampleCoastalWind(s, game.elapsed);
   game.demoHold = { heading: s.heading, pitch: s.pitch, roll: s.roll, speed: s.speed };
