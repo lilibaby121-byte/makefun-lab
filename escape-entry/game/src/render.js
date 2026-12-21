@@ -45,8 +45,12 @@ function bookSpines(ctx, x, y, w, seed, view) {
   while (cx < x + w - 10) {
     const bw = 10 + Math.floor(rng() * 9);            // width 10-18px
     const bh = shelfH * (0.6 + rng() * 0.4);          // height 60-100% of shelf
-    ctx.fillStyle = BLACK; // pure silhouette, baseline aligned for the row
+    // Vertical spines: slate/steel steps against the black case, never
+    // black-on-black (that left only the warm top edge: horizontal dashes).
+    ctx.fillStyle = [SLATE, '#232D42', '#2A3650', STEEL][Math.floor(rng() * 4)];
     ctx.fillRect(cx, y - bh, bw, bh);
+    ctx.fillStyle = BLACK; // 1px vertical seam between spines
+    ctx.fillRect(cx + bw - 1, y - bh, 1, bh);
     const lit = view && view.lightOn
       && Math.hypot(view.aim.x - (cx + bw / 2), view.aim.y - (y - bh)) < 260;
     if (lit) { // 1px warm edge only on spines the spot actually reaches
