@@ -22,9 +22,13 @@ test('base64 encode/decode/is_valid', () => {
   is('base64.encode("hello")', '"aGVsbG8="');
   is('base64.encode("subjects?_d")', '"c3ViamVjdHM/X2Q="');
   is('base64.decode("aGVsbG8=")', '"hello"');
-  is('base64.decode("aGVsbG8")', '"hello"');
+  fails('base64.decode("aGVsbG8")', 'eval_builtin_error',
+    'base64.decode: illegal base64 data at input byte 4');
+  fails('base64.decode("ab=")', 'eval_builtin_error',
+    'base64.decode: illegal base64 data at input byte 3');
   is('base64.is_valid("aGVsbG8=")', 'true');
   is('base64.is_valid("abc")', 'false');
+  is('base64.is_valid("aGVsbG8")', 'false');
   is('base64.is_valid("{\\"not\\":\\"base64\\"}")', 'false');
   is('count(base64.decode("2E84ZuPUd7zfvCZSNEchVpDEIj6PL7JfLpIqyxVG16k="))', '30');
 });
@@ -34,6 +38,10 @@ test('base64url encode/decode', () => {
   is('base64url.encode_no_pad("hello")', '"aGVsbG8"');
   is('base64url.decode("aGVsbG8=")', '"hello"');
   is('base64url.decode("aGVsbG8")', '"hello"');
+  fails('base64url.decode("a")', 'eval_builtin_error',
+    'base64url.decode: illegal base64url string: a');
+  fails('base64url.decode("aGVsbG8==")', 'eval_builtin_error',
+    'base64url.decode: illegal base64 data at input byte 8');
 });
 
 test('hex encode/decode', () => {
