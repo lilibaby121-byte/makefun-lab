@@ -72,11 +72,9 @@ function encode64(bytes, alphabet, pad) {
 // Go's base64 decode of `text` over `alphabet`: {bytes} or {error: <input byte index>}. CR and LF are
 // skipped, as Go skips them. With `pad`, the text must be whole quanta with '=' only closing the last;
 // without, no '=' at all and a final partial quantum of 2 or 3 characters.
-function decode64(text, alphabet, pad) {
-  const chars = [];
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] !== '\r' && text[i] !== '\n') chars.push([text[i], i]);
-  }
+// Padding/quanta validation of `chars` ([char, input index] pairs): {end} with
+// `end` the count before trailing '=', or {error: <input byte index>}.
+function validatePadded(chars, pad) {
   let end = chars.length;
   let pads = 0;
   while (end > 0 && chars[end - 1][0] === '=') {
@@ -90,6 +88,11 @@ function decode64(text, alphabet, pad) {
   if (!pad && pads > 0) return { error: chars[end][1] };
   if (end % 4 === 1) return { error: chars[end - 1][1] };
   if (pad && pads > 0 && end % 4 !== (pads === 1 ? 3 : 2)) return { error: chars[end][1] };
+  return { end };
+}
+
+// Byte assembly of the first `end` chars over `alphabet`: {bytes} or {error}.
+function assembleBytes(chars, end, alphabet) {
   const bytes = [];
   for (let i = 0; i < end; i += 4) {
     const group = chars.slice(i, Math.min(i + 4, end));
@@ -103,11 +106,14 @@ function decode64(text, alphabet, pad) {
   return { bytes };
 }
 
-// The decoded text of a base64 builtin, or its Go error thrown in OPA's words.
-function decodedText(name, text, alphabet, pad) {
-  const r = decode64(text, alphabet, pad);
-  if (r.error !== undefined) throw builtinError(name, `illegal base64 data at input byte ${r.error}`);
-  return textOf(r.bytes);
+function decode64(text, alphabet, pad) {
+  const chars = [];
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] !== '\r' && text[i] !== '\n') chars.push([text[i], i]);
+  }
+  const checked = validatePadded(chars, pad);
+  if (checked.error !== undefined) return checked;
+  return assembleBytes(chars, checked.end, alphabet);
 }
 
 // base64UrlDecode(text): the bytes of the base64url `text`, padded or not, or null.
