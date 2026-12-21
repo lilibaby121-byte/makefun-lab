@@ -574,35 +574,47 @@ export function createSceneRenderer(canvas) {
 
   function drawRunwayApproachLights(camera, time, state) {
     const half = RUNWAY.width / 2, halfLen = RUNWAY.length / 2;
-    const corners = [
+    // Near-plane clipped in camera space: turning back over the
+    // field keeps the visible part of the strip instead of the
+    // whole runway vanishing when one corner passes behind.
+    const fillQuad = (quad, style) => {
+      const poly = camera.clipPolygon(quad);
+      if (!poly) return;
+      ctx.beginPath();
+      poly.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+      ctx.closePath(); ctx.fillStyle = style; ctx.fill();
+    };
+    const corners = camera.clipPolygon([
       { x: -half, y: 7, z: -halfLen }, { x: half, y: 7, z: -halfLen },
       { x: half, y: 7, z: halfLen }, { x: -half, y: 7, z: halfLen },
-    ].map((p) => camera.project(p));
-    if (corners.some((p) => !p)) return;
-    ctx.beginPath();
-    corners.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
-    ctx.closePath();
-    ctx.fillStyle = '#333d49'; ctx.fill();
-    ctx.strokeStyle = '#e8eef4'; ctx.lineWidth = 2; ctx.stroke();
+    ]);
+    if (corners) {
+      ctx.beginPath();
+      corners.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+      ctx.closePath();
+      ctx.fillStyle = '#333d49'; ctx.fill();
+      ctx.strokeStyle = '#e8eef4'; ctx.lineWidth = 2; ctx.stroke();
+    }
     // Touchdown zone bars: the Mission 2 target, painted amber.
-    ctx.fillStyle = 'rgba(255,209,102,0.85)';
     for (const z of [RUNWAY.touchdownZone.zMax - 30, 60, -140]) {
       for (const side of [-1, 1]) {
-        const a = camera.project({ x: side * 7 - 3, y: 7.5, z });
-        const b = camera.project({ x: side * 7 + 3, y: 7.5, z: z - 52 });
-        if (a && b) ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(2, Math.abs(b.x - a.x)), Math.max(2, Math.abs(b.y - a.y)));
+        fillQuad([
+          { x: side * 7 - 3, y: 7.5, z }, { x: side * 7 + 3, y: 7.5, z },
+          { x: side * 7 + 3, y: 7.5, z: z - 52 }, { x: side * 7 - 3, y: 7.5, z: z - 52 },
+        ], 'rgba(255,209,102,0.85)');
       }
     }
-    ctx.fillStyle = '#f4f7fa';
     for (let z = -halfLen + 60; z < halfLen - 40; z += 90) {
-      const a = camera.project({ x: -1.6, y: 7.4, z });
-      const b = camera.project({ x: 1.6, y: 7.4, z: z + 42 });
-      if (a && b) ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(2, Math.abs(b.x - a.x)), Math.max(2, Math.abs(b.y - a.y)));
+      fillQuad([
+        { x: -1.6, y: 7.4, z }, { x: 1.6, y: 7.4, z },
+        { x: 1.6, y: 7.4, z: z + 42 }, { x: -1.6, y: 7.4, z: z + 42 },
+      ], '#f4f7fa');
     }
     for (let i = -3; i <= 3; i++) {
-      const a = camera.project({ x: i * 6 - 1.8, y: 7.4, z: halfLen - 70 });
-      const b = camera.project({ x: i * 6 + 1.8, y: 7.4, z: halfLen - 14 });
-      if (a && b) ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(2, Math.abs(b.x - a.x)), Math.max(2, Math.abs(b.y - a.y)));
+      fillQuad([
+        { x: i * 6 - 1.8, y: 7.4, z: halfLen - 70 }, { x: i * 6 + 1.8, y: 7.4, z: halfLen - 70 },
+        { x: i * 6 + 1.8, y: 7.4, z: halfLen - 14 }, { x: i * 6 - 1.8, y: 7.4, z: halfLen - 14 },
+      ], '#f4f7fa');
     }
     // Runway designator painted past the threshold bars.
     const designator = camera.project({ x: 0, y: 7.6, z: halfLen - 150 });
@@ -617,12 +629,13 @@ export function createSceneRenderer(canvas) {
     ctx.lineWidth = 3;
     for (let i = 0; i < 3; i++) {
       const z = halfLen + 26 + i * 34;
-      const left = camera.project({ x: -half + 6, y: 7.5, z });
-      const mid = camera.project({ x: 0, y: 7.5, z: z - 20 });
-      const right = camera.project({ x: half - 6, y: 7.5, z });
-      if (left && mid && right) {
+      const leftW = { x: -half + 6, y: 7.5, z };
+      const midW = { x: 0, y: 7.5, z: z - 20 };
+      const rightW = { x: half - 6, y: 7.5, z };
+      for (const seg of [camera.clipSegment(leftW, midW), camera.clipSegment(midW, rightW)]) {
+        if (!seg) continue;
         ctx.beginPath();
-        ctx.moveTo(left.x, left.y); ctx.lineTo(mid.x, mid.y); ctx.lineTo(right.x, right.y);
+        ctx.moveTo(seg[0].x, seg[0].y); ctx.lineTo(seg[1].x, seg[1].y);
         ctx.stroke();
       }
     }
@@ -687,11 +700,11 @@ export function createSceneRenderer(canvas) {
       if (z > state.z - 170) continue;
       const y = glidepathHeightAt(z);
       const halfW = 13 + i * 5;
-      const corners = [
+      const corners = camera.clipPolygon([
         { x: -halfW, y: y - 10, z }, { x: halfW, y: y - 10, z },
         { x: halfW, y: y + 10, z }, { x: -halfW, y: y + 10, z },
-      ].map((p) => camera.project(p));
-      if (corners.some((p) => !p)) continue;
+      ]);
+      if (!corners) continue;
       const pulse = 0.5 + 0.3 * Math.sin(time * 3 - i * 0.9);
       ctx.beginPath();
       corners.forEach((p, index) => index === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
@@ -703,14 +716,17 @@ export function createSceneRenderer(canvas) {
     void state;
   }
 
-  function drawSkyRings(camera, rings, nextIndex, time) {
+  function drawSkyRings(camera, rings, nextIndex, time, burst) {
     const ordered = [...rings].sort((a, b) =>
       Math.hypot(b.x - camera.pos.x, b.z - camera.pos.z) - Math.hypot(a.x - camera.pos.x, a.z - camera.pos.z));
     for (const ring of ordered) {
       const centre = camera.project(ring);
       if (!centre || centre.depth > 6800) continue;
       const isNext = ring.index === nextIndex;
-      const colour = ring.passed ? PALETTE.ringDone : isNext ? PALETTE.ringNext : PALETTE.ringLater;
+      // Only ONE gold ring exists: the live gate. Later gates are
+      // faint deep-teal dashed previews, next two only, inside 3 km.
+      if (!isNext && (ring.index > nextIndex + 2 || centre.depth > 3000)) continue;
+      const colour = isNext ? PALETTE.ringNext : 'rgba(47,111,143,0.25)';
       const points = [];
       for (let i = 0; i <= 48; i++) {
         const angle = (i / 48) * Math.PI * 2 + ring.spin + time * (isNext ? 0.22 : 0.05);
@@ -725,28 +741,61 @@ export function createSceneRenderer(canvas) {
       ctx.beginPath();
       points.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
       ctx.closePath();
-      ctx.fillStyle = isNext ? 'rgba(255,209,102,0.14)' : 'rgba(159,216,255,0.06)';
+      ctx.fillStyle = isNext ? 'rgba(255,209,102,0.14)' : 'rgba(47,111,143,0.04)';
       ctx.fill();
       // Double halo stroke: outer glow, bright core.
       ctx.shadowColor = colour;
-      ctx.shadowBlur = isNext ? 34 : 12;
+      ctx.shadowBlur = isNext ? 34 : 0;
       ctx.strokeStyle = colour;
-      ctx.lineWidth = Math.max(3, ring.radius * 0.075 * centre.scale);
+      ctx.lineWidth = isNext ? Math.max(3, ring.radius * 0.075 * centre.scale)
+        : Math.max(1, ring.radius * 0.02 * centre.scale);
+      if (!isNext) ctx.setLineDash([7, 9]);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-      ctx.lineWidth = Math.max(1.2, ring.radius * 0.026 * centre.scale);
-      ctx.stroke();
-      for (let i = 0; i < 8; i++) {
-        const angle = time * 1.6 + (i / 8) * Math.PI * 2;
-        const p = camera.project({
-          x: ring.x + Math.cos(angle) * ring.radius,
-          y: ring.y + Math.sin(angle) * ring.radius,
-          z: ring.z,
-        });
-        if (!p) continue;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.8, 3.4 * p.scale), 0, Math.PI * 2); ctx.fill();
+      if (isNext) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = Math.max(1.2, ring.radius * 0.026 * centre.scale);
+        ctx.stroke();
+        // Bright beads flowing around the gold ring, sizes pulsing
+        // in sequence so even a still frame reads as the live gate.
+        for (let i = 0; i < 10; i++) {
+          const angle = time * 1.9 + (i / 10) * Math.PI * 2;
+          const p = camera.project({
+            x: ring.x + Math.cos(angle) * ring.radius,
+            y: ring.y + Math.sin(angle) * ring.radius,
+            z: ring.z,
+          });
+          if (!p) continue;
+          const pulse = 0.65 + 0.35 * Math.sin(time * 5 - i * 1.26);
+          ctx.fillStyle = `rgba(255,244,200,${pulse})`;
+          ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 16;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(2.4, 5.2 * p.scale * pulse), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+        // Green fuel pod slung 18 m outside the gold ring only:
+        // cable, pod, label. No other gate carries a pickup.
+        if (!ring.podTaken) {
+          const pod = { x: ring.x + ring.radius + 18, y: ring.y - 14, z: ring.z };
+          const anchor = camera.project({ x: ring.x + ring.radius * 0.92, y: ring.y + ring.radius * 0.39, z: ring.z });
+          const pp = camera.project(pod);
+          if (pp && anchor) {
+            ctx.strokeStyle = 'rgba(220,240,255,0.75)'; ctx.lineWidth = Math.max(1, 1.6 * pp.scale);
+            ctx.beginPath(); ctx.moveTo(anchor.x, anchor.y); ctx.lineTo(pp.x, pp.y); ctx.stroke();
+            const r = Math.max(5, 11 * pp.scale);
+            ctx.fillStyle = '#2fbf71'; ctx.shadowColor = '#2fbf71'; ctx.shadowBlur = 18;
+            ctx.beginPath(); ctx.roundRect(pp.x - r, pp.y - r * 0.72, r * 2, r * 1.44, r * 0.4); ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#eafff2'; ctx.textAlign = 'center';
+            ctx.font = `900 ${Math.max(11, r * 0.95)}px system-ui, sans-serif`;
+            ctx.fillText('+18%', pp.x, pp.y + r * 0.34);
+            ctx.font = `900 ${Math.max(10, height * 0.018)}px system-ui, sans-serif`;
+            ctx.fillStyle = '#8ff0b8';
+            ctx.fillText('FUEL', pp.x, pp.y - r - 6);
+          }
+        }
       }
       if (isNext) { // rotating chevron ticks make the live gate unmissable
         ctx.strokeStyle = 'rgba(255,233,176,0.95)';
@@ -779,6 +828,29 @@ export function createSceneRenderer(canvas) {
         ctx.beginPath(); ctx.roundRect(centre.x - w / 2, centre.y - ring.radius * centre.scale - 44, w, 32, 16); ctx.fill();
         ctx.fillStyle = '#ffe9b0';
         ctx.fillText(label, centre.x, centre.y - ring.radius * centre.scale - 21);
+      }
+    }
+    // Threaded gate bursts outward for 0.4 s while the next gate
+    // is already gold — the handover reads in one glance.
+    if (burst && burst.t < 0.4) {
+      const ring = burst.ring, k = burst.t / 0.4;
+      const pts = [];
+      for (let i = 0; i <= 48; i++) {
+        const angle = (i / 48) * Math.PI * 2;
+        const p = camera.project({
+          x: ring.x + Math.cos(angle) * ring.radius * (1 + k * 0.55),
+          y: ring.y + Math.sin(angle) * ring.radius * (1 + k * 0.55),
+          z: ring.z,
+        });
+        if (p) pts.push(p);
+      }
+      if (pts.length >= 8) {
+        ctx.beginPath();
+        pts.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+        ctx.closePath();
+        ctx.strokeStyle = `rgba(255,209,102,${0.85 * (1 - k)})`;
+        ctx.lineWidth = Math.max(2, 7 * (1 - k));
+        ctx.stroke();
       }
     }
   }
@@ -991,6 +1063,7 @@ export function createSceneRenderer(canvas) {
     smoke: (t) => `rgba(28,26,30,${t * 0.55})`,
     debris: (t) => `rgba(40,36,34,${0.4 + t * 0.6})`,
     ember: (t) => `rgba(255,${Math.round(120 + t * 100)},50,${t * 0.9})`,
+    vapor: (t) => `rgba(245,252,255,${t * 0.5})`,
   };
   function drawContrailParticles(camera, particles) {
     const projected = [];
@@ -1004,7 +1077,7 @@ export function createSceneRenderer(canvas) {
         : Math.max(0, particle.life);
       const style = PARTICLE_STYLE[particle.kind];
       ctx.fillStyle = style ? style(t) : `rgba(255,255,255,${t * 0.42})`;
-      const grow = particle.kind === 'smoke' || particle.kind === 'dust'
+      const grow = particle.kind === 'smoke' || particle.kind === 'dust' || particle.kind === 'vapor'
         ? 2.1 - t * 1.1 : 1.5 - Math.min(1, t);
       ctx.beginPath();
       const radius = Math.min(particle.kind === 'dust' ? 52 : 110,
@@ -1106,13 +1179,13 @@ export function createSceneRenderer(canvas) {
     const flapDroop = state.speed < 60 ? size * 0.05 : 0;
     const spoilerLift = (state.spoiler ?? 0) * size * 0.055;
     const sweep = Math.max(0, Math.min(1, state.wingSweep ?? (state.boosting ? 1 : 0)));
-    const sweepBack = sweep * size * 0.36; // tip travels aft as it sweeps
+    const sweepBack = sweep * size * 0.52; // tip travels aft as it sweeps
     const wing = (side) => {
       // Perspective bank: projected span follows cos(roll) with a
       // sin(roll) asymmetry — the raised wing stretches and shows
       // its bright upper surface, the lowered wing foreshortens
       // into shadowed underside. Chord thickens on the raised side.
-      const span = size * (0.90 + 0.10 * cosRoll - side * sinRoll * 0.13) * (1 - sweep * 0.12);
+      const span = size * (0.90 + 0.10 * cosRoll - side * sinRoll * 0.13) * (1 - sweep * 0.22);
       const tipDrop = side * sinRoll * size * 0.30;
       const chord = 1 - side * sinRoll * 0.38 + bellyShow * 0.12;
       const rootY = -size * 0.02 + tailShift * 0.25;
@@ -1212,7 +1285,7 @@ export function createSceneRenderer(canvas) {
         for (let strand = 0; strand < 3; strand++) {
           ctx.lineWidth = 2.6 - strand * 0.7;
           ctx.beginPath();
-          ctx.moveTo(side * size * 0.99 * (1 - sweep * 0.12), size * 0.37 - wingFlex + sweepBack);
+          ctx.moveTo(side * size * 0.99 * (1 - sweep * 0.22), size * 0.37 - wingFlex + sweepBack);
           ctx.bezierCurveTo(
             side * size * (1.02 + strand * 0.05), size * (0.62 + strand * 0.1) + sweepBack,
             side * size * (0.9 - strand * 0.07), size * (0.95 + strand * 0.16) + sweepBack * 0.6,
@@ -1232,24 +1305,33 @@ export function createSceneRenderer(canvas) {
         ctx.fillStyle = sheet;
         ctx.beginPath();
         ctx.moveTo(side * size * 0.12, size * 0.06);
-        ctx.lineTo(side * size * 0.88 * (1 - sweep * 0.12), size * 0.32 - wingFlex + sweepBack);
-        ctx.lineTo(side * size * 0.8 * (1 - sweep * 0.12), size * 0.48 - wingFlex + sweepBack * 0.8);
+        ctx.lineTo(side * size * 0.88 * (1 - sweep * 0.22), size * 0.32 - wingFlex + sweepBack);
+        ctx.lineTo(side * size * 0.8 * (1 - sweep * 0.22), size * 0.48 - wingFlex + sweepBack * 0.8);
         ctx.lineTo(side * size * 0.16, size * 0.34);
         ctx.closePath(); ctx.fill();
       }
     }
-    // Dawn rim light: a hot gold edge along both leading edges and the
-    // fuselage spine where the low sun rakes across the airframe.
-    ctx.strokeStyle = 'rgba(255,214,150,0.95)';
+    // Dawn light on the wing: a soft gradient sheen that follows
+    // the swept, flexed surface — no hard guide-line along the
+    // leading edge. Only the fuselage spine keeps a firmer line.
     ctx.lineCap = 'round';
     for (const side of [-1, 1]) {
-      ctx.lineWidth = Math.max(2, size * 0.016);
+      const sheen = ctx.createLinearGradient(side * size * 0.07, 0,
+        side * size * 0.98 * (1 - sweep * 0.22), 0);
+      sheen.addColorStop(0, 'rgba(255,214,150,0.18)');
+      sheen.addColorStop(0.7, 'rgba(255,214,150,0.10)');
+      sheen.addColorStop(1, 'rgba(255,214,150,0)');
+      ctx.strokeStyle = sheen;
+      ctx.lineWidth = Math.max(1, size * 0.008);
       ctx.beginPath();
       ctx.moveTo(side * size * 0.07, -size * 0.02);
-      ctx.lineTo(side * size * 0.98 * (1 - sweep * 0.12), size * 0.30 - wingFlex + sweepBack);
+      ctx.quadraticCurveTo(side * size * 0.55 * (1 - sweep * 0.22),
+        size * 0.12 - wingFlex * 0.6 + sweepBack * 0.55,
+        side * size * 0.98 * (1 - sweep * 0.22), size * 0.30 - wingFlex + sweepBack);
       ctx.stroke();
     }
-    ctx.lineWidth = Math.max(1.6, size * 0.012);
+    ctx.strokeStyle = 'rgba(255,214,150,0.55)';
+    ctx.lineWidth = Math.max(1.2, size * 0.008);
     ctx.beginPath();
     ctx.moveTo(-size * 0.045, -size * 0.30);
     ctx.quadraticCurveTo(-size * 0.075, size * 0.1, -size * 0.05, size * 0.5);
@@ -1475,7 +1557,7 @@ export function createSceneRenderer(canvas) {
       if (game.mission?.stage === 'approach') drawApproachGlidepath(camera, game.state, game.time);
       // Only unthreaded rings stay lit; passed gates go dark behind you.
       drawCanyonCargoRun(camera, game, game.time);
-      drawSkyRings(camera, game.rings.filter((r) => !r.passed), game.nextRingIndex, game.time);
+      drawSkyRings(camera, game.rings.filter((r) => !r.passed), game.nextRingIndex, game.time, game.ringBurst);
       drawContrailParticles(camera, game.particles);
       if (currentSunHeight < 0.18) { // night grade: ground falls dark, lights carry the scene
         ctx.fillStyle = 'rgba(6,14,38,0.50)';

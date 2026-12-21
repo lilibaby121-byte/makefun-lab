@@ -55,20 +55,55 @@ export function createChaseCamera(width, height, state, framing = 'chase') {
   };
   const focal = height * view.focal * ((0.92 - 0.12 * punch) / 0.92);
   const centreY = height * view.centreY;
+  const NEAR = 6;
+  const toCamera = (point) => {
+    const dx = point.x - pos.x, dy = point.y - pos.y, dz = point.z - pos.z;
+    return {
+      x: dx * right.x + dy * right.y + dz * right.z,
+      y: dx * up.x + dy * up.y + dz * up.z,
+      z: dx * forward.x + dy * forward.y + dz * forward.z,
+    };
+  };
+  const fromCamera = (c) => ({
+    x: width / 2 + (c.x / c.z) * focal,
+    y: centreY - (c.y / c.z) * focal,
+    depth: c.z,
+    scale: focal / c.z,
+  });
+  // Sutherland-Hodgman against the near plane in camera space: a
+  // polygon crossing behind the camera keeps its visible part
+  // instead of vanishing whole (the runway after a 180 turn).
+  const clipPolygon = (points) => {
+    let poly = points.map(toCamera);
+    const clipped = [];
+    for (let i = 0; i < poly.length; i++) {
+      const cur = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
+      const curIn = cur.z >= NEAR, prevIn = prev.z >= NEAR;
+      if (curIn !== prevIn) {
+        const t = (NEAR - prev.z) / (cur.z - prev.z);
+        clipped.push({ x: prev.x + (cur.x - prev.x) * t, y: prev.y + (cur.y - prev.y) * t, z: NEAR });
+      }
+      if (curIn) clipped.push(cur);
+    }
+    poly = clipped;
+    return poly.length >= 3 ? poly.map(fromCamera) : null;
+  };
+  const clipSegment = (a, b) => {
+    const ca = toCamera(a), cb = toCamera(b);
+    if (ca.z < NEAR && cb.z < NEAR) return null;
+    const cut = (p, q) => {
+      const t = (NEAR - p.z) / (q.z - p.z);
+      return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, z: NEAR };
+    };
+    return [fromCamera(ca.z < NEAR ? cut(ca, cb) : ca),
+      fromCamera(cb.z < NEAR ? cut(cb, ca) : cb)];
+  };
   return {
     pos, forward, right, up, focal, framing, rollAngle, boostBlend, punch,
+    clipPolygon, clipSegment,
     project(point) {
-      const dx = point.x - pos.x, dy = point.y - pos.y, dz = point.z - pos.z;
-      const zc = dx * forward.x + dy * forward.y + dz * forward.z;
-      if (zc < 6) return null;
-      const xc = dx * right.x + dy * right.y + dz * right.z;
-      const yc = dx * up.x + dy * up.y + dz * up.z;
-      return {
-        x: width / 2 + (xc / zc) * focal,
-        y: centreY - (yc / zc) * focal,
-        depth: zc,
-        scale: focal / zc,
-      };
+      const c = toCamera(point);
+      return c.z < NEAR ? null : fromCamera(c);
     },
   };
 }

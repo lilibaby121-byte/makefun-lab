@@ -180,18 +180,32 @@ function spawnSkidDust(count = 3) {
   }
 }
 
-function spawnContrail() {
+let contrailTimer = 0;
+function spawnContrail(dt = 0.05) {
+  contrailTimer -= dt;
+  if (contrailTimer > 0) return;
+  contrailTimer = 0.05; // one puff per tip every 50 ms
   const s = game.state;
+  // Wingtip in world space: bank rotates the tip around the
+  // fuselage (right*cos(roll) + up*sin(roll)) and sweep walks it
+  // aft, so the vapour stays glued to the tips in a turn.
+  const sweep = Math.max(0, Math.min(1, s.wingSweep ?? 0));
+  const span = 9 * (1 - sweep * 0.22);
+  const aft = 6 + sweep * 7;
+  const right = { x: Math.cos(s.heading), z: Math.sin(s.heading) };
+  const fwd = { x: Math.sin(s.heading), z: -Math.cos(s.heading) };
   for (const side of [-1, 1]) {
-    game.particles.push({
-      x: s.x + Math.cos(s.heading) * side * 9 - Math.sin(s.heading) * 6,
-      y: s.y - 1,
-      z: s.z + Math.sin(s.heading) * side * 9 + Math.cos(s.heading) * 6,
-      life: 0.75,
-      size: s.boosting ? 2.6 : 1.8,
-    });
+    const lateral = side * span * Math.cos(s.roll);
+    const lift = side * span * Math.sin(s.roll);
+    spawnParticle('vapor',
+      s.x + right.x * lateral - fwd.x * aft,
+      s.y - 1 + lift,
+      s.z + right.z * lateral - fwd.z * aft,
+      -fwd.x * s.speed * 0.12 + right.x * side * 1.5,
+      -0.4,
+      -fwd.z * s.speed * 0.12 + right.z * side * 1.5,
+      0.9, s.boosting ? 2.6 : 1.8);
   }
-  if (game.particles.length > 260) game.particles.splice(0, game.particles.length - 260);
 }
 
 // Fatal impact: slow-motion beat, white flash into a red vignette,
@@ -321,11 +335,23 @@ function updateFlying(dt) {
   handleFlightEvents(events);
   if (game.phase !== 'flying') return;
 
+  if (game.ringBurst) game.ringBurst.t += dt;
   const ring = game.rings[game.nextRingIndex];
+  if (ring && game.mission.stage === 'sprint' && !ring.podTaken) {
+    // Green fuel pod 18 m outside the gold ring: fly through it.
+    const pod = { x: ring.x + ring.radius + 18, y: ring.y - 14, z: ring.z };
+    if (Math.hypot(game.state.x - pod.x, game.state.y - pod.y, game.state.z - pod.z) < 26) {
+      ring.podTaken = true;
+      game.state.fuel = Math.min(100, game.state.fuel + 18);
+      showBanner('Fuel pod +18%');
+      audio.playRingChime(true);
+    }
+  }
   if (ring && game.mission.stage === 'sprint') {
     const thread = checkRingThread(game.state, previous, ring);
     if (thread) {
       ring.passed = true;
+      game.ringBurst = { ring, t: 0 };
       game.ringsPassed += 1;
       game.nextRingIndex += 1;
       const scored = scoreRingThread(game.mission, game.state, ring, thread);
@@ -386,7 +412,7 @@ function updateFlying(dt) {
     endSortie(false, 'Out of fuel and out of sky.');
   }
   if (game.state.groundRoll && game.state.speed > 8) spawnSkidDust(5);
-  else if (!game.state.grounded) spawnContrail();
+  else if (!game.state.grounded) spawnContrail(dt);
   audio.updateEngineSound(game.state.throttle, game.state.speed, true, game.state.boosting);
 }
 
@@ -551,7 +577,7 @@ function frame(now) {
     game.state.y = 340 + Math.sin(game.time * 0.23) * 26;
     game.state.z -= dt * 46;
     if (game.state.z < -2600) game.state.z = 900;
-    spawnContrail();
+    spawnContrail(dt);
   }
 
   renderer.drawScene(game);

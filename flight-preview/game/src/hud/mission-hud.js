@@ -42,9 +42,10 @@ function instrumentTape(ctx, x, y, w, h, value, step, format, label, rollFactor 
   const first = Math.floor((value - step * 2.4) / step) * step;
   for (let v = first; v < value + step * 2.6; v += step) {
     const ty = y + h / 2 - (v - value) * pixelsPerUnit;
+    if (ty < y + 12 || ty > y + h - 12 || Math.abs(ty - (y + h / 2)) < 27) continue; // off frame + value box
     ctx.fillStyle = 'rgba(234,246,255,0.75)';
-    ctx.fillRect(x + w - 14, ty, 9, 1.6);
-    if (v >= 0) ctx.fillText(format(v), x + w / 2 - 4, ty + 4);
+    ctx.fillRect(x + w - 18, ty, 9, 1.6);
+    if (v >= 0) ctx.fillText(format(v), x + w / 2 - 8, ty + 4);
   }
   ctx.restore();
   ctx.fillStyle = PALETTE.hudAccent;
@@ -197,15 +198,15 @@ export function drawHud(ctx, width, height, game) {
   if (!cockpit) {
     const punch = game.cameraFraming === 'hero' ? 0
       : Math.max(0, Math.min(1, state.focalPunch ?? 0));
-    instrumentTape(ctx, 34, height * 0.30, 88, height * 0.36, speedKnots(state), 20,
+    instrumentTape(ctx, 38, height * 0.30, 80, height * 0.36, speedKnots(state), 20,
       (v) => String(v), 'SPD KT', 1 + punch * 0.45);
-    instrumentTape(ctx, width - 122, height * 0.30, 88, height * 0.36, altitudeFeet(state), 200,
+    instrumentTape(ctx, width - 118, height * 0.30, 80, height * 0.36, altitudeFeet(state), 200,
       (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v), 'ALT FT');
   }
 
   // Mission card, top left: big short lines only — mission, objective,
   // progress/score and the three-mission tracker, readable at thumbnail.
-  panel(ctx, 22, 16, 404, 138);
+  panel(ctx, 22, 16, 404, mission.stage === 'sprint' ? 170 : 138);
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.hudAccent;
   ctx.font = '900 20px system-ui, sans-serif';
@@ -219,9 +220,17 @@ export function drawHud(ctx, width, height, game) {
     : mission.stage === 'sprint'
       ? `RINGS ${game.ringsPassed}/${game.rings.length} · ${sprintClockText(mission)}`
       : `SCORE ${game.score} · LAND SOFT`, 38, 110);
+  if (mission.stage === 'sprint' && game.rings[game.nextRingIndex]) {
+    const next = game.rings[game.nextRingIndex];
+    const dist = Math.hypot(state.x - next.x, state.y - next.y, state.z - next.z);
+    const near = dist < 500;
+    ctx.fillStyle = near && Math.floor(game.time * 3) % 2 === 0 ? '#ffd166' : PALETTE.hudInk;
+    ctx.font = '800 19px system-ui, sans-serif';
+    ctx.fillText(`NEXT GATE: ${next.label} · ${(dist / 1000).toFixed(1)}km`, 38, 140);
+  }
   ctx.fillStyle = PALETTE.hudAccent;
   ctx.font = '900 19px system-ui, sans-serif';
-  ctx.fillText(missionTrackerText(mission), 38, 140);
+  ctx.fillText(missionTrackerText(mission), 38, mission.stage === 'sprint' ? 168 : 140);
   // Fuel, hull, throttle and boost state, bottom left.
   if (!cockpit) panel(ctx, 22, game.decision ? height - 106 : height - 138, 244, game.decision ? 84 : 116);
   if (!cockpit) gaugeBar(ctx, 38, game.decision ? height - 72 : height - 104, 212, `FUEL ${Math.round(state.fuel)}%`, state.fuel / 100,
@@ -259,12 +268,12 @@ export function drawHud(ctx, width, height, game) {
     const secondsLeft = Math.max(0, state.fuel - AIRCRAFT.boostMinFuel)
       / (baseBurn * AIRCRAFT.boostFuelMultiplier);
     ctx.fillStyle = 'rgba(90,32,8,0.78)';
-    ctx.beginPath(); ctx.roundRect(22, 166, 208, 40, 12); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(22, 198, 208, 40, 12); ctx.fill();
     ctx.strokeStyle = '#ff9a5c'; ctx.lineWidth = 2; ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd9b0';
     ctx.font = '900 23px system-ui, sans-serif';
-    ctx.fillText(`BOOST ${secondsLeft.toFixed(1)}s`, 126, 194);
+    ctx.fillText(`BOOST ${secondsLeft.toFixed(1)}s`, 126, 226);
   }
 
   drawVelocityVector(ctx, width, height, state);

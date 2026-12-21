@@ -19,7 +19,7 @@ export function createAircraftState() {
     boosting: false,
     boostBlend: 0,
     focalPunch: 0,            // 0..1 lens punch: 0.25 s attack, 0.6 s release
-    wingSweep: 0,             // 0 straight, ~0.55 = 25deg, 1 = 45deg burner sweep
+    wingSweep: 0,             // 0 straight, ~0.72 = 25deg+, 1 = 45deg burner sweep
     spoiler: 0,               // 0..1 upper-wing spoiler deployment            // eased 0..1 for flame/lens, not physics
     verticalSpeed: 0,
     fuel: AIRCRAFT.fuelCapacity,
@@ -101,7 +101,7 @@ export function updateFlightModel(state, controls, dt, time = 0) {
   // (slow or low throttle), 25 degrees when pushing the throttle,
   // full 45-degree sweep on the burner. Damped ~0.25 s, never snaps.
   const sweepTarget = state.boosting ? 1
-    : state.throttle >= 0.75 ? 0.55
+    : state.throttle >= 0.75 ? 0.72
       : (state.speed < 70 || state.throttle < 0.5) ? 0 : 0.28;
   state.wingSweep = lerp(state.wingSweep ?? 0, sweepTarget, 1 - Math.exp(-dt / 0.25));
   // Spoilers rise when the pilot rolls against the bank or chops the
