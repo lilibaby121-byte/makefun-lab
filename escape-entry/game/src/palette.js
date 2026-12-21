@@ -26,21 +26,22 @@ export function makeRng(seed) {
   };
 }
 
-// Pre-rendered grain tile: sparse single pixels at stepped alphas.
+// Full-frame fine noise: 160x90 ImageData of random grey, scaled x8, alpha 0.05.
 export function makeGrainTile(seed) {
-  const size = 256;
   const tile = document.createElement('canvas');
-  tile.width = size;
-  tile.height = size;
+  tile.width = 160;
+  tile.height = 90;
   const ctx = tile.getContext('2d');
+  const img = ctx.createImageData(160, 90);
   const rng = makeRng(seed);
-  for (let i = 0; i < 5200; i++) {
-    const a = STEPS[Math.floor(rng() * 3)] * 0.5;
-    ctx.fillStyle = rng() < 0.5
-      ? `rgba(217,203,168,${a})`
-      : `rgba(0,0,0,${a + 0.1})`;
-    ctx.fillRect(Math.floor(rng() * size), Math.floor(rng() * size), 1, 1);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const grey = Math.floor(rng() * 255);
+    img.data[i] = grey;
+    img.data[i + 1] = grey;
+    img.data[i + 2] = grey;
+    img.data[i + 3] = Math.round(0.05 * 255);
   }
+  ctx.putImageData(img, 0, 0);
   return tile;
 }
 

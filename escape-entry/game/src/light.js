@@ -1,8 +1,9 @@
-// light.js — one visible flashlight: near-black composite, stepped cone, dust, grain, vignette
-import { INK, COPPER, LAMP, BLACK, STEPS, hexToRgba, makeRng, makeGrainTile } from './palette.js';
+// light.js — flashlight as hole-punch + warm lift: radial spot, narrow tail, dust, noise, vignette
+import { INK, COPPER, LAMP, BLACK, hexToRgba, makeRng, makeGrainTile } from './palette.js';
 import { W, H } from './rooms.js';
 
-export const LENS = { x: 640, y: 668 };
+export const LENS = { x: 640, y: 650 };
+const SPOT_R = 240; // 220-260px radial spot, never a triangle
 
 function sector(ctx, x, y, radius, angle, half) {
   ctx.beginPath();
@@ -16,83 +17,91 @@ export function makeLightRenderer() {
   shade.width = W;
   shade.height = H;
   const sctx = shade.getContext('2d');
-  const grain = makeGrainTile(20261221);
+  const noise = makeGrainTile(20261221); // 160x90, drawn x8 over the whole frame
   const rng = makeRng(7421963);
   const dust = [];
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 26; i++) { // 20-30 motes inside the spot only
     dust.push({
-      x: rng() * W,
-      y: 60 + rng() * 560,
-      r: 0.8 + rng() * 1.9,
-      drift: 4 + rng() * 14,
+      a: rng() * Math.PI * 2,
+      d: Math.sqrt(rng()) * 0.92,
+      r: 1 + rng() * 0.5, // 1-1.5px, not snow
+      alpha: 0.2 + rng() * 0.1,
+      drift: 3 + rng() * 8,
       phase: rng() * Math.PI * 2,
     });
   }
 
   function draw(ctx, state, view) {
     const flicker = state.fx.find((e) => e.kind === 'powerFlicker');
-    let dark = 0.88; // cone outside keeps 12% of the outline, inside the 8-12% band
+    let dark = 0.9; // outside the spot only 10% outline survives (8-12% band)
     if (flicker && view.now - flicker.born < 0.7) {
-      dark = 0.88 - 0.35 * Math.abs(Math.sin((view.now - flicker.born) * 40));
+      dark = 0.9 - 0.3 * Math.abs(Math.sin((view.now - flicker.born) * 40));
     }
+    // 1) Lighting layer: near-black at 0.90 over the fully-coloured room.
     sctx.globalCompositeOperation = 'source-over';
     sctx.clearRect(0, 0, W, H);
-    sctx.fillStyle = `rgba(3,5,9,${dark})`;
+    sctx.globalAlpha = dark;
+    sctx.fillStyle = INK;
     sctx.fillRect(0, 0, W, H);
+    sctx.globalAlpha = 1;
 
-    const dx = view.aim.x - LENS.x;
-    const dy = view.aim.y - LENS.y;
-    const angle = Math.atan2(dy, dx);
-    const dist = Math.hypot(dx, dy);
-    const stretch = view.stretch || 1; // fast sweep stretches the cone 20-30%
-    const length = Math.min(940, (dist + 380) * stretch);
-    const half = 0.56 / Math.sqrt(stretch);
-
+    const stretch = Math.min(1.15, view.stretch || 1); // fast sweep elongates 1.15x
+    const moveAngle = view.moveAngle || 0;
     if (view.lightOn) {
-      // Feathered cone in discrete bands: outer bands cut less darkness.
+      // 2) Punch the hole: destination-out radial gradient, 5 stops, soft tail.
       sctx.globalCompositeOperation = 'destination-out';
-      for (let band = 0; band < 8; band++) {
-        const t = band / 8;
-        sctx.fillStyle = `rgba(0,0,0,${STEPS[Math.min(4, band)] * 0.62})`;
-        sector(sctx, LENS.x, LENS.y, length * (1 - t * 0.55), angle, half * (1 - t * 0.45));
-        sctx.fill();
-      }
-      // Bright core where the beam lands.
-      sctx.fillStyle = 'rgba(0,0,0,0.55)';
+      sctx.save();
+      sctx.translate(view.aim.x, view.aim.y);
+      sctx.rotate(moveAngle);
+      sctx.scale(stretch, 1);
+      const hole = sctx.createRadialGradient(0, 0, 0, 0, 0, SPOT_R);
+      hole.addColorStop(0, 'rgba(0,0,0,1)');
+      hole.addColorStop(0.45, 'rgba(0,0,0,0.85)');
+      hole.addColorStop(0.72, 'rgba(0,0,0,0.5)');
+      hole.addColorStop(0.9, 'rgba(0,0,0,0.18)');
+      hole.addColorStop(1, 'rgba(0,0,0,0)');
+      sctx.fillStyle = hole;
       sctx.beginPath();
-      sctx.ellipse(view.aim.x, view.aim.y, 150 * stretch, 104, angle, 0, Math.PI * 2);
+      sctx.arc(0, 0, SPOT_R, 0, Math.PI * 2);
       sctx.fill();
+      sctx.restore();
+      // Narrow tail from the spot down to the visible lens: beam hint only.
+      const toLens = Math.atan2(LENS.y - view.aim.y, LENS.x - view.aim.x);
+      const tailLen = Math.hypot(LENS.x - view.aim.x, LENS.y - view.aim.y);
+      sctx.fillStyle = 'rgba(0,0,0,0.2)'; // alpha 0.15-0.25
+      sector(sctx, view.aim.x, view.aim.y, tailLen, toLens, 13 * Math.PI / 180);
+      sctx.fill();
+      sctx.globalCompositeOperation = 'source-over';
     }
+    // 3) One drawImage of the lighting layer onto the room.
     ctx.drawImage(shade, 0, 0);
 
     if (view.lightOn) {
-      // Warm tint, near bright and far dark, still stepped: bands stack at the lens.
-      ctx.globalCompositeOperation = 'screen';
-      for (let band = 0; band < 5; band++) {
-        ctx.fillStyle = hexToRgba(COPPER, 0.055);
-        sector(ctx, LENS.x, LENS.y, length * (1 - band * 0.18), angle, half * (1 - band * 0.12));
-        ctx.fill();
-      }
-      ctx.fillStyle = hexToRgba(LAMP, 0.1);
+      // 4) Warm colour of the light itself: 'lighter', 0.35 at centre to 0.
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.save();
+      ctx.translate(view.aim.x, view.aim.y);
+      ctx.rotate(moveAngle);
+      ctx.scale(stretch, 1);
+      const warm = ctx.createRadialGradient(0, 0, 0, 0, 0, SPOT_R);
+      warm.addColorStop(0, hexToRgba(COPPER, 0.35));
+      warm.addColorStop(0.45, hexToRgba(COPPER, 0.2));
+      warm.addColorStop(0.75, hexToRgba(COPPER, 0.07));
+      warm.addColorStop(1, hexToRgba(COPPER, 0));
+      ctx.fillStyle = warm;
       ctx.beginPath();
-      ctx.ellipse(view.aim.x, view.aim.y, 128 * stretch, 88, angle, 0, Math.PI * 2);
+      ctx.arc(0, 0, SPOT_R, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
       ctx.globalCompositeOperation = 'source-over';
 
       if (view.dustOn) {
         for (const p of dust) {
-          const px = p.x + Math.sin(view.now * 0.4 + p.phase) * 9;
-          const py = p.y + ((view.now * p.drift + p.phase * 30) % 560) * 0.12;
-          const pdx = px - LENS.x;
-          const pdy = py - LENS.y;
-          const pd = Math.hypot(pdx, pdy);
-          if (pd > length) continue;
-          let da = Math.atan2(pdy, pdx) - angle;
-          while (da > Math.PI) da -= Math.PI * 2;
-          while (da < -Math.PI) da += Math.PI * 2;
-          if (Math.abs(da) > half) continue;
-          const near = 1 - pd / length;
-          ctx.fillStyle = hexToRgba(LAMP, STEPS[Math.floor(near * 4.99)] * 0.75);
+          const wob = Math.sin(view.now * 0.35 + p.phase) * 7;
+          const px = view.aim.x + Math.cos(p.a) * p.d * SPOT_R * 0.9 + wob;
+          const py = view.aim.y + Math.sin(p.a) * p.d * SPOT_R * 0.9
+            + ((view.now * p.drift + p.phase * 20) % 40) - 20;
+          ctx.fillStyle = hexToRgba(LAMP, p.alpha * (1 - p.d * 0.6));
           ctx.beginPath();
           ctx.arc(px, py, p.r, 0, Math.PI * 2);
           ctx.fill();
@@ -100,26 +109,24 @@ export function makeLightRenderer() {
       }
     }
 
-    // Stepped vignette: five hard rings, never a smooth gradient.
-    for (let i = 0; i < 5; i++) {
-      ctx.strokeStyle = `rgba(0,0,0,${STEPS[i] * 0.34})`;
-      ctx.lineWidth = 30;
-      ctx.strokeRect(i * 26 - 12, i * 20 - 8, W - i * 52 + 24, H - i * 40 + 16);
-    }
-    // Grain, offset by whole tiles so it crawls without blending.
-    const ox = view.shot ? 0 : Math.floor(view.now * 12) % 256;
+    // Full-frame fine noise (not just in the spot), alpha baked at 0.05.
     ctx.save();
-    ctx.globalAlpha = 0.5;
-    for (let x = -256; x < W; x += 256) {
-      for (let y = 0; y < H; y += 256) ctx.drawImage(grain, x + ox, y);
-    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(noise, 0, 0, W, H);
     ctx.restore();
+    // Vignette on the very top: transparent centre, corners black 0.55.
+    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, W * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(0.65, 'rgba(0,0,0,0.18)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
   }
 
   function drawFlashlightBody(ctx, view) {
     const angle = Math.atan2(view.aim.y - LENS.y, view.aim.x - LENS.x);
     ctx.save();
-    ctx.translate(LENS.x, LENS.y);
+    ctx.translate(LENS.x, LENS.y); // y=650, inside the canvas, above the bottom bar
     ctx.rotate(angle + Math.PI / 2);
     ctx.fillStyle = BLACK;
     ctx.beginPath();

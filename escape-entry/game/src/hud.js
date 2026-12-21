@@ -74,39 +74,34 @@ function itemGlyph(ctx, item, cx, cy) {
 }
 
 export function inventorySlotX(index) {
-  return W - 24 - (CLUE_TOTAL - index) * 52;
+  return 18 + index * 48; // acquired clues only, bottom-left 40x40 cells
 }
 
 function drawInventory(ctx, state, view) {
   const flash = state.fx.find((e) => e.kind === 'slotFlash');
   const flashT = flash ? 1 - (view.now - flash.born) / 0.5 : 0;
-  for (let i = 0; i < CLUE_TOTAL; i++) {
-    const x = inventorySlotX(i);
-    const y = H - 68;
+  state.items.forEach((item, i) => {
+    // Newest cell slides in from the bottom-left; empty slots are never drawn.
+    const slide = (i === state.items.length - 1 && flashT > 0) ? (1 - Math.min(1, (view.now - flash.born) / 0.18)) : 0;
+    const x = inventorySlotX(i) - slide * 64;
+    const y = H - 58;
     ctx.fillStyle = hexToRgba(SLATE, 0.92);
-    ctx.fillRect(x, y, 46, 56);
-    ctx.strokeStyle = hexToRgba(STEEL, 0.8);
+    ctx.fillRect(x, y, 40, 40);
+    ctx.strokeStyle = hexToRgba(COPPER, 0.85);
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, y, 46, 56);
-    if (state.items[i]) {
-      itemGlyph(ctx, state.items[i], x + 23, y + 21);
-      ctx.fillStyle = PARCHMENT;
-      ctx.font = '13px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(ITEM_NAMES[state.items[i]], x + 23, y + 50);
-      if (i === state.items.length - 1 && flashT > 0) {
-        ctx.fillStyle = `rgba(255,255,255,${Math.max(0, flashT) * 0.85})`;
-        ctx.fillRect(x, y, 46, 56);
-      }
+    ctx.strokeRect(x, y, 40, 40);
+    itemGlyph(ctx, item, x + 20, y + 20);
+    if (i === state.items.length - 1 && flashT > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${Math.max(0, flashT) * 0.85})`;
+      ctx.fillRect(x, y, 40, 40);
     }
-  }
-  // Pickup: the found object shrinks and floats into its slot.
+  });
   const pickup = state.fx.find((e) => e.kind === 'pickup' && e.x !== undefined);
   if (pickup) {
     const t = Math.min(1, (view.now - pickup.born) / 0.55);
     const slot = state.items.indexOf(pickup.item);
-    const tx = inventorySlotX(Math.max(0, slot)) + 23;
-    const ty = H - 39;
+    const tx = inventorySlotX(Math.max(0, slot)) + 20;
+    const ty = H - 38;
     const x = pickup.x + (tx - pickup.x) * t;
     const y = pickup.y - Math.sin(t * Math.PI) * 70 + (ty - pickup.y) * t;
     const scale = 1.6 - t * 0.9;
@@ -291,7 +286,7 @@ export function drawHud(ctx, state, view) {
   ctx.fillStyle = PARCHMENT;
   ctx.font = '23px sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(state.message, 26, H - 30);
+  ctx.fillText(state.message, 26 + state.items.length * 48, H - 30);
   drawInventory(ctx, state, view);
 
   drawTitle(ctx, state);

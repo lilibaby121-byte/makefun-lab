@@ -103,7 +103,8 @@ function frame(nowMs) {
     view.aim.x += (view.target.x - view.aim.x) * 0.15;
     view.aim.y += (view.target.y - view.aim.y) * 0.15;
     const speed = Math.hypot(view.aim.x - lastAim.x, view.aim.y - lastAim.y) / Math.max(dt, 0.001);
-    const wanted = 1 + Math.min(0.3, Math.max(0, (speed - 260) / 2600)); // fast sweep: +20-30%
+    if (speed > 40) view.moveAngle = Math.atan2(view.aim.y - lastAim.y, view.aim.x - lastAim.x);
+    const wanted = 1 + Math.min(0.15, Math.max(0, (speed - 260) / 2600)); // fast sweep elongates 1.15x
     view.stretch += (wanted - view.stretch) * 0.18;
     lastAim = { ...view.aim };
   }

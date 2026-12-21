@@ -48,7 +48,7 @@ export function createInput(canvas, state, view, hooks) {
     view.target.y = p.y;
     if (!state.started) {
       state.started = true;
-      state.message = '手电亮起。暖光标记的地方，可以调查。';
+      state.message = '手电亮起。';
       return;
     }
     if (state.over) {

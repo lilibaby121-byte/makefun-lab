@@ -33,18 +33,18 @@ function bookSpines(ctx, x, y, w, seed) {
   const rng = makeRng(seed);
   let cx = x;
   while (cx < x + w - 14) {
-    const bw = 12 + Math.floor(rng() * 14);
-    const bh = 58 + Math.floor(rng() * 34);
-    ctx.fillStyle = BLACK;
-    ctx.fillRect(cx, y - bh, bw, bh);
-    ctx.strokeStyle = hexToRgba(STEEL, 0.35 + Math.floor(rng() * 3) * 0.18);
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cx + 0.5, y - bh + 0.5, bw - 1, bh - 1);
-    ctx.beginPath();
-    ctx.moveTo(cx + 3, y - bh + 12);
-    ctx.lineTo(cx + bw - 3, y - bh + 12);
-    ctx.stroke();
-    cx += bw + 3;
+    const bw = 10 + Math.floor(rng() * 18); // every book its own width
+    const bh = 46 + Math.floor(rng() * 48); // and its own height
+    const lean = (rng() - 0.5) * 0.14;      // and its own lean
+    ctx.save();
+    ctx.translate(cx + bw / 2, y);
+    ctx.rotate(lean);
+    ctx.fillStyle = BLACK; // pure silhouette fill
+    ctx.fillRect(-bw / 2, -bh, bw, bh);
+    ctx.fillStyle = hexToRgba(COPPER, 0.9); // 1px warm edge on the lit spine top
+    ctx.fillRect(-bw / 2, -bh, bw, 1);
+    ctx.restore();
+    cx += bw + 2 + Math.floor(rng() * 4);
   }
   ctx.fillStyle = BLACK;
   ctx.fillRect(x - 8, y, w + 16, 10);
