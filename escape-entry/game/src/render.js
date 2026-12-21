@@ -1,5 +1,5 @@
 // render.js — gothic silhouette rooms: pointed arches, clustered columns, iron grilles, book spines
-import { INK, SLATE, STEEL, COPPER, LAMP, DANGER, PARCHMENT, BLACK, hexToRgba, makeRng } from './palette.js';
+import { INK, SLATE, FLOOR, STEEL, COPPER, LAMP, DANGER, PARCHMENT, BLACK, hexToRgba, makeRng } from './palette.js';
 import { W, H, FLOOR_Y, ROOMS } from './rooms.js';
 
 function archPath(ctx, x, y, w, h) {
@@ -29,25 +29,34 @@ function clusteredColumn(ctx, x, y, h) {
   }
 }
 
-function bookSpines(ctx, x, y, w, seed) {
+function bookSpines(ctx, x, y, w, seed, view) {
+  const shelfH = 92;
+  // Shelf frame: a black case slightly larger than the row, lit top edge.
+  ctx.fillStyle = BLACK;
+  ctx.fillRect(x - 12, y - shelfH - 14, w + 24, shelfH + 24);
+  const frameLit = view && view.lightOn
+    && Math.hypot(view.aim.x - (x + w / 2), view.aim.y - (y - shelfH / 2)) < 300;
+  if (frameLit) {
+    ctx.fillStyle = hexToRgba(COPPER, 0.85);
+    ctx.fillRect(x - 12, y - shelfH - 14, w + 24, 1.5);
+  }
   const rng = makeRng(seed);
   let cx = x;
-  while (cx < x + w - 14) {
-    const bw = 10 + Math.floor(rng() * 18); // every book its own width
-    const bh = 46 + Math.floor(rng() * 48); // and its own height
-    const lean = (rng() - 0.5) * 0.14;      // and its own lean
-    ctx.save();
-    ctx.translate(cx + bw / 2, y);
-    ctx.rotate(lean);
-    ctx.fillStyle = BLACK; // pure silhouette fill
-    ctx.fillRect(-bw / 2, -bh, bw, bh);
-    ctx.fillStyle = hexToRgba(COPPER, 0.9); // 1px warm edge on the lit spine top
-    ctx.fillRect(-bw / 2, -bh, bw, 1);
-    ctx.restore();
+  while (cx < x + w - 10) {
+    const bw = 10 + Math.floor(rng() * 9);            // width 10-18px
+    const bh = shelfH * (0.6 + rng() * 0.4);          // height 60-100% of shelf
+    ctx.fillStyle = BLACK; // pure silhouette, baseline aligned for the row
+    ctx.fillRect(cx, y - bh, bw, bh);
+    const lit = view && view.lightOn
+      && Math.hypot(view.aim.x - (cx + bw / 2), view.aim.y - (y - bh)) < 260;
+    if (lit) { // 1px warm edge only on spines the spot actually reaches
+      ctx.fillStyle = hexToRgba(COPPER, 0.9);
+      ctx.fillRect(cx, y - bh, bw, 1);
+    }
     cx += bw + 2 + Math.floor(rng() * 4);
   }
   ctx.fillStyle = BLACK;
-  ctx.fillRect(x - 8, y, w + 16, 10);
+  ctx.fillRect(x - 12, y, w + 24, 10);
 }
 
 function ironGrille(ctx, x, y, w, h, bars) {
@@ -66,11 +75,29 @@ function ironGrille(ctx, x, y, w, h, bars) {
   ctx.fillRect(x - 6, y + h * 0.72, w + 12, 8);
 }
 
+const HORIZON_Y = 472; // wall/floor boundary: objects stand on something
+
 function wallAndFloor(ctx, roomIndex) {
   ctx.fillStyle = INK;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = SLATE;
-  ctx.fillRect(0, 44, W, FLOOR_Y - 44);
+  ctx.fillStyle = SLATE; // back wall #1C2333 down to the horizon
+  ctx.fillRect(0, 44, W, HORIZON_Y - 44);
+  ctx.fillStyle = FLOOR; // floor #151B28, one lightness step below the wall
+  ctx.fillRect(0, HORIZON_Y, W, H - HORIZON_Y);
+  // Skirting shadow band where wall meets floor.
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(0, HORIZON_Y - 32, W, 32);
+  // Perspective tile lines converging to the vanishing point, very dark.
+  ctx.strokeStyle = hexToRgba(STEEL, 0.15);
+  ctx.lineWidth = 2;
+  for (let i = -6; i <= 6; i++) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2 + i * 70, HORIZON_Y);
+    ctx.lineTo(W / 2 + i * 210, H);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillRect(0, HORIZON_Y - 2, W, 3); // the horizon line itself
   // Stepped wall panels, five lightness steps, no smooth shading.
   const rng = makeRng(1000 + roomIndex * 77);
   for (let i = 0; i < 26; i++) {
@@ -91,28 +118,18 @@ function wallAndFloor(ctx, roomIndex) {
   }
   clusteredColumn(ctx, 44, 150, FLOOR_Y - 150);
   clusteredColumn(ctx, W - 44, 150, FLOOR_Y - 150);
-  // Floor: stepped boards converging, flat bands only.
-  ctx.fillStyle = BLACK;
-  ctx.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
-  for (let i = 0; i < 5; i++) {
-    ctx.fillStyle = hexToRgba(STEEL, [0.35, 0.18, 0.08, 0.18, 0.35][i]);
-    ctx.fillRect(0, FLOOR_Y + i * 22, W, 3);
-  }
-  for (let i = -6; i <= 6; i++) {
-    ctx.strokeStyle = hexToRgba(STEEL, 0.18);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(W / 2 + i * 90, FLOOR_Y);
-    ctx.lineTo(W / 2 + i * 190, H);
-    ctx.stroke();
+  // Floor depth bands below the horizon, flat steps only.
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = hexToRgba(STEEL, [0.08, 0.18, 0.08, 0.18][i]);
+    ctx.fillRect(0, HORIZON_Y + 34 + i * 52, W, 3);
   }
 }
 
-function scenery(ctx, roomIndex) {
+function scenery(ctx, roomIndex, view) {
   if (roomIndex === 0) {
-    bookSpines(ctx, 96, 470, 300, 11);
-    bookSpines(ctx, 96, 560, 300, 23);
-    bookSpines(ctx, 820, 470, 240, 37);
+    bookSpines(ctx, 96, 470, 300, 11, view);
+    bookSpines(ctx, 96, 560, 300, 23, view);
+    bookSpines(ctx, 820, 470, 240, 37, view);
     // Ladder leaning on the shelves.
     ctx.strokeStyle = BLACK;
     ctx.lineWidth = 9;
@@ -180,8 +197,8 @@ function scenery(ctx, roomIndex) {
     ctx.fillText('!', 495, 460);
     ironGrille(ctx, 96, 150, 150, 210, 5);
   } else {
-    bookSpines(ctx, 92, 470, 260, 51);
-    bookSpines(ctx, 92, 560, 260, 67);
+    bookSpines(ctx, 92, 470, 260, 51, view);
+    bookSpines(ctx, 92, 560, 260, 67, view);
     // Archivist desk, chair, stacked files.
     ctx.fillStyle = BLACK;
     ctx.fillRect(430, 528, 300, 16);
@@ -218,22 +235,38 @@ function rim(ctx, spot, view) {
   ctx.strokeStyle = hexToRgba(COPPER, Math.max(0.15, alpha));
   ctx.lineWidth = hovered ? 3.5 : 2.2;
   ctx.strokeRect(spot.x, spot.y, spot.w, spot.h);
-  // Two-character label chip; scenery never gets one.
-  const label = spot.label;
-  ctx.font = hovered ? 'bold 26px sans-serif' : 'bold 21px sans-serif';
-  const tw = ctx.measureText(label).width + 22;
-  const lx = spot.x + spot.w / 2 - tw / 2;
-  const ly = spot.y - 40;
-  ctx.fillStyle = hexToRgba(INK, 0.88);
-  ctx.fillRect(lx, ly, tw, 32);
-  ctx.strokeStyle = hexToRgba(COPPER, Math.max(0.3, alpha));
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(lx, ly, tw, 32);
-  ctx.fillStyle = hovered ? LAMP : COPPER;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, spot.x + spot.w / 2, ly + 17);
-  ctx.textBaseline = 'alphabetic';
+}
+
+// Labels draw AFTER the lighting layer (boot calls this post-light), so a
+// lit label is genuinely readable: parchment chip, ink text. Only spots
+// within 300px of the pointer light up; the rest stay near-invisible.
+export function drawLabels(ctx, state, view) {
+  for (const spot of ROOMS[state.room].spots) {
+    const cx = spot.x + spot.w / 2;
+    const cy = spot.y + spot.h / 2;
+    const lit = view.lightOn && Math.hypot(view.aim.x - cx, view.aim.y - cy) <= 300;
+    const hovered = view.hoverId === spot.id;
+    ctx.font = hovered && lit ? 'bold 26px sans-serif' : 'bold 21px sans-serif';
+    const tw = ctx.measureText(spot.label).width + 22;
+    const lx = cx - tw / 2;
+    const ly = spot.y - 40;
+    if (lit) {
+      ctx.fillStyle = PARCHMENT;
+      ctx.fillRect(lx, ly, tw, 32);
+      ctx.strokeStyle = COPPER;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(lx, ly, tw, 32);
+      ctx.fillStyle = INK;
+    } else {
+      ctx.fillStyle = hexToRgba(INK, 0.35);
+      ctx.fillRect(lx, ly, tw, 32);
+      ctx.fillStyle = hexToRgba(PARCHMENT, 0.16);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(spot.label, cx, ly + 17);
+    ctx.textBaseline = 'alphabetic';
+  }
 }
 
 function drawPainting(ctx, s, state) {
@@ -564,7 +597,7 @@ const PAINTERS = {
 
 export function drawScene(ctx, state, view) {
   wallAndFloor(ctx, state.room);
-  scenery(ctx, state.room);
+  scenery(ctx, state.room, view);
   const doorFx = state.fx.find((e) => e.kind === 'doorLight');
   const seamGlow = doorFx ? Math.max(0, 1 - (view.now - doorFx.born) / 1.4) : (view.seamGlow || 0);
   for (const spot of ROOMS[state.room].spots) {

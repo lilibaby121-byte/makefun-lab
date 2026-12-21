@@ -48,7 +48,7 @@ export function createInput(canvas, state, view, hooks) {
     view.target.y = p.y;
     if (!state.started) {
       state.started = true;
-      state.message = '手电亮起。';
+      state.message = ''; // bottom bar stays empty until a real hint
       return;
     }
     if (state.over) {

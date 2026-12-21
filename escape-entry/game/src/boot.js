@@ -1,7 +1,7 @@
 // boot.js — main loop, flashlight aim smoothing, camera push, deterministic screenshot states
 import { W, H } from './rooms.js';
 import { newGame, tickState } from './state.js';
-import { drawScene } from './render.js';
+import { drawScene, drawLabels } from './render.js';
 import { makeLightRenderer } from './light.js';
 import { drawHud } from './hud.js';
 import { createInput } from './input.js';
@@ -126,6 +126,7 @@ function frame(nowMs) {
   }
   drawScene(ctx, state, view);
   light.draw(ctx, state, view);
+  drawLabels(ctx, state, view); // post-light: lit labels stay readable
   ctx.restore();
   drawHud(ctx, state, view);
   light.drawFlashlightBody(ctx, view);

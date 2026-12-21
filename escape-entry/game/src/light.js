@@ -17,7 +17,7 @@ export function makeLightRenderer() {
   shade.width = W;
   shade.height = H;
   const sctx = shade.getContext('2d');
-  const noise = makeGrainTile(20261221); // 160x90, drawn x8 over the whole frame
+  const noise = makeGrainTile(W, H, 20261221); // native 1px grain, drawn 1:1
   const rng = makeRng(7421963);
   const dust = [];
   for (let i = 0; i < 26; i++) { // 20-30 motes inside the spot only
@@ -48,8 +48,24 @@ export function makeLightRenderer() {
     const stretch = Math.min(1.15, view.stretch || 1); // fast sweep elongates 1.15x
     const moveAngle = view.moveAngle || 0;
     if (view.lightOn) {
-      // 2) Punch the hole: destination-out radial gradient, 5 stops, soft tail.
       sctx.globalCompositeOperation = 'destination-out';
+      // Faint beam hint first: gradient sector fading to nothing at the lens,
+      // so it can never read as a flat vertical band. The round pool is the
+      // bright area; its bounding box stays ~1:1 (stretch caps at 1.15).
+      const toLens = Math.atan2(LENS.y - view.aim.y, LENS.x - view.aim.x);
+      const tailLen = Math.hypot(LENS.x - view.aim.x, LENS.y - view.aim.y);
+      const tail = sctx.createRadialGradient(
+        view.aim.x, view.aim.y, SPOT_R * 0.55,
+        view.aim.x, view.aim.y, Math.max(tailLen, SPOT_R),
+      );
+      tail.addColorStop(0, 'rgba(0,0,0,0.14)');
+      tail.addColorStop(0.6, 'rgba(0,0,0,0.07)');
+      tail.addColorStop(1, 'rgba(0,0,0,0)');
+      sctx.fillStyle = tail;
+      sector(sctx, view.aim.x, view.aim.y, tailLen, toLens, 13 * Math.PI / 180);
+      sctx.fill();
+      // 2) Punch the hole: destination-out radial gradient, 5 stops, soft tail.
+      // Equal x/y radius: a true circle centred on the pointer, no clip rect.
       sctx.save();
       sctx.translate(view.aim.x, view.aim.y);
       sctx.rotate(moveAngle);
@@ -65,12 +81,6 @@ export function makeLightRenderer() {
       sctx.arc(0, 0, SPOT_R, 0, Math.PI * 2);
       sctx.fill();
       sctx.restore();
-      // Narrow tail from the spot down to the visible lens: beam hint only.
-      const toLens = Math.atan2(LENS.y - view.aim.y, LENS.x - view.aim.x);
-      const tailLen = Math.hypot(LENS.x - view.aim.x, LENS.y - view.aim.y);
-      sctx.fillStyle = 'rgba(0,0,0,0.2)'; // alpha 0.15-0.25
-      sector(sctx, view.aim.x, view.aim.y, tailLen, toLens, 13 * Math.PI / 180);
-      sctx.fill();
       sctx.globalCompositeOperation = 'source-over';
     }
     // 3) One drawImage of the lighting layer onto the room.
@@ -109,11 +119,8 @@ export function makeLightRenderer() {
       }
     }
 
-    // Full-frame fine noise (not just in the spot), alpha baked at 0.05.
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(noise, 0, 0, W, H);
-    ctx.restore();
+    // Full-frame 1px grain (not just in the spot), alpha baked at 0.04, 1:1.
+    ctx.drawImage(noise, 0, 0);
     // Vignette on the very top: transparent centre, corners black 0.55.
     const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, W * 0.72);
     vig.addColorStop(0, 'rgba(0,0,0,0)');

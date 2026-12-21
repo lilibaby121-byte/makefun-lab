@@ -26,20 +26,23 @@ export function makeRng(seed) {
   };
 }
 
-// Full-frame fine noise: 160x90 ImageData of random grey, scaled x8, alpha 0.05.
-export function makeGrainTile(seed) {
+export const FLOOR = '#151B28';     // floor, one step below the slate wall
+
+// Full-frame 1px grain at native resolution, alpha 0.04. Never upscale a
+// small tile: at 200% zoom there must be fine grain, no block boundaries.
+export function makeGrainTile(width, height, seed) {
   const tile = document.createElement('canvas');
-  tile.width = 160;
-  tile.height = 90;
+  tile.width = width;
+  tile.height = height;
   const ctx = tile.getContext('2d');
-  const img = ctx.createImageData(160, 90);
+  const img = ctx.createImageData(width, height);
   const rng = makeRng(seed);
   for (let i = 0; i < img.data.length; i += 4) {
     const grey = Math.floor(rng() * 255);
     img.data[i] = grey;
     img.data[i + 1] = grey;
     img.data[i + 2] = grey;
-    img.data[i + 3] = Math.round(0.05 * 255);
+    img.data[i + 3] = Math.round(0.04 * 255);
   }
   ctx.putImageData(img, 0, 0);
   return tile;
