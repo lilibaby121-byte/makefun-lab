@@ -146,7 +146,7 @@ function partitionCIDR(target, exclude) {
   const right = [];
   let lower = bytesValue(targetFirst);
   let upper = lower + (1n << BigInt(bits - targetSize - 1));
-  let matched = 0n;
+  let matched;
   for (let size = targetSize + 1; excludeSize >= size; size += 1) {
     const lowerBytes = targetIs4
       ? [...new Array(10).fill(0), ...valueBytes(lower)]
