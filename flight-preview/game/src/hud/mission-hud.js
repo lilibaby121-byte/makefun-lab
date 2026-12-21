@@ -421,20 +421,33 @@ export function drawTitleScreen(ctx, width, height, game) {
   const cardW = Math.min(380, width * 0.305), cardH = 196;
   const gap = 26, totalW = cardW * 3 + gap * 2;
   const startX = width / 2 - totalW / 2, cardY = height * 0.30;
+  // Card text auto-fits: shrink the font until the line fits inside the
+  // card padding, so long heads (NIGHT LANDING) never clip at the border.
+  const fitFont = (text, basePx, maxW) => {
+    let px = basePx;
+    ctx.font = `900 ${px}px system-ui, sans-serif`;
+    const w = ctx.measureText(text).width;
+    if (w > maxW) px = Math.max(13, Math.floor(basePx * maxW / w));
+    ctx.font = `900 ${px}px system-ui, sans-serif`;
+  };
   cards.forEach((card, i) => {
     const x = startX + i * (cardW + gap);
     ctx.fillStyle = 'rgba(8,22,38,0.82)';
     ctx.beginPath(); ctx.roundRect(x, cardY, cardW, cardH, 20); ctx.fill();
     ctx.strokeStyle = card.colour; ctx.lineWidth = 4; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(x + 3, cardY + 3, cardW - 6, cardH - 6, 17); ctx.clip();
+    const innerW = cardW - 36;
     ctx.fillStyle = card.colour;
-    ctx.font = '900 37px system-ui, sans-serif';
+    fitFont(card.head, 37, innerW);
     ctx.fillText(card.head, x + cardW / 2, cardY + 58);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 30px system-ui, sans-serif';
+    fitFont(card.goal, 30, innerW);
     ctx.fillText(card.goal, x + cardW / 2, cardY + 116);
     ctx.fillStyle = '#ff9a8a';
-    ctx.font = '900 24px system-ui, sans-serif';
+    fitFont(card.risk, 24, innerW);
     ctx.fillText(card.risk, x + cardW / 2, cardY + 162);
+    ctx.restore();
   });
 
   ctx.fillStyle = '#ffd166';
