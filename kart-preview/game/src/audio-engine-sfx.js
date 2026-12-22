@@ -1,5 +1,5 @@
 // audio-engine-sfx.js — synthesized engine hum and race effects, no audio files.
-// One clear job: make speed, pickups, hits and the countdown audible.
+// One clear job: make speed, pickups, hits and the start lights audible.
 (function () {
   'use strict';
   var NK = (window.NeonKart = window.NeonKart || {});

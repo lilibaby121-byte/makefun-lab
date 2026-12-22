@@ -23,7 +23,7 @@
     kart.raceDist = candidate * NK.Track.lapLength;
     kart.lap = Math.min(TOTAL_LAPS, Math.floor(Math.max(0, candidate)) + 1);
 
-    if (state.phase === 'race' && !kart.finished) {
+    if ((state.phase === 'racing' || state.phase === 'go') && !kart.finished) {
       var nowLap = Math.floor(Math.max(0, candidate)) + 1;
       if (nowLap > prevLap && candidate > 0.02) {
         var lapTime = state.raceTime - kart.lapStart;

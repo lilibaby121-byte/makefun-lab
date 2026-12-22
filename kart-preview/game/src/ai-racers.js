@@ -1,4 +1,4 @@
-// ai-racers.js — the seven rival drivers: racing line, mistakes, item sense.
+// ai-racers.js — the four rival drivers: racing line, mistakes, item sense.
 // One clear job: turn a rival kart's situation into throttle/steer/drift inputs.
 (function () {
   'use strict';
@@ -44,7 +44,7 @@
     var drift = Math.abs(diff) > 0.62 && Math.abs(kart.speed || 0) > 300;
 
     // Unstick: if barely moving while racing, reverse and re-aim briefly.
-    if (state.phase === 'race' && Math.abs(kart.speed || 0) < 26 && kart.spin <= 0) {
+    if ((state.phase === 'racing' || state.phase === 'go') && Math.abs(kart.speed || 0) < 26 && kart.spin <= 0) {
       kart.stuck += dt;
       if (kart.stuck > 1.1) {
         kart.angle += dt * 2.2 * (steer >= 0 ? 1 : -1);
@@ -56,7 +56,7 @@
     }
 
     // Item sense: shield early, rocket at a visible rival, turbo on straights.
-    if (kart.item && kart.itemRoll <= 0 && state.phase === 'race') {
+    if (kart.item && kart.itemRoll <= 0 && (state.phase === 'racing' || state.phase === 'go')) {
       var use = false;
       if (kart.item === 'shield' || kart.item === 'star') use = true;
       if (kart.item === 'turbo' && bend < 0.25) use = true;

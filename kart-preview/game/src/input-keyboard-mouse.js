@@ -5,12 +5,14 @@
   var NK = (window.NeonKart = window.NeonKart || {});
   var keys = {};
   var queuedUse = false, queuedRestart = false, anyPress = false;
+  var frame = 0, keyFrame = -1, latencyFrames = 0;
 
   function bind(canvas) {
     window.addEventListener('keydown', function (e) {
       var k = e.key.toLowerCase();
       keys[k] = true;
       anyPress = true;
+      if (keyFrame < 0) keyFrame = frame;
       if (k === 'e' || k === 'enter') queuedUse = true;
       if (k === 'r') queuedRestart = true;
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(k) >= 0) e.preventDefault();
@@ -28,6 +30,8 @@
   }
 
   function readPlayerInputs() {
+    frame++;
+    if (keyFrame >= 0) { latencyFrames = frame - keyFrame; keyFrame = -1; }
     var throttle = 0, steer = 0;
     if (keys['arrowup'] || keys['w']) throttle += 1;
     if (keys['arrowdown'] || keys['s']) throttle -= 1;
@@ -40,5 +44,6 @@
     return { throttle: throttle, steer: steer, drift: drift, useItem: use, restart: restart, pressed: pressed };
   }
 
-  NK.Input = { bind: bind, read: readPlayerInputs };
+  NK.Input = { bind: bind, read: readPlayerInputs,
+    latencyFrames: function () { return latencyFrames; } };
 })();

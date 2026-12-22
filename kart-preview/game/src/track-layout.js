@@ -1,12 +1,12 @@
-// track-layout.js — the Neon Orchard circuit: centreline, grid, item rows, shortcut.
+// track-layout.js — the Snowfield Ice circuit: centreline, grid, item rows, shortcut.
 // One clear job: describe where the road is. Physics and rendering both read this.
 (function () {
   'use strict';
   var NK = (window.NeonKart = window.NeonKart || {});
 
   // Control points of the closed loop, clockwise from the start straight (bottom).
-  // A long start straight, a sweeping right, an orchard hairpin, an S-bend over
-  // the creek, then a fast left back onto the straight. World units are pixels.
+  // A long start straight, a sweeping right, a snow hairpin, an S-bend over
+  // the frozen creek, then a fast left back onto the straight. World units are pixels.
   var CONTROL = [
     [420, 1420], [980, 1460], [1560, 1440], [2050, 1330], [2320, 1080],
     [2280, 760], [1960, 560], [1620, 640], [1420, 430], [1080, 300],
@@ -80,8 +80,8 @@
     return { index: best, side: side, dist: Math.sqrt(bestD), point: q };
   }
 
-  // The dirt shortcut: a chord that cuts the orchard hairpin. It counts as road
-  // (a little slower than asphalt) for anyone brave enough to find the gap.
+  // The packed-ice shortcut: a chord that cuts the snow hairpin. It counts as road
+  // (a little slower than the ice road) for anyone brave enough to find the gap.
   var SHORTCUT = { ax: 1760, ay: 600, bx: 1330, by: 470, half: 62 };
   function shortcutDistance(x, y) {
     var vx = SHORTCUT.bx - SHORTCUT.ax, vy = SHORTCUT.by - SHORTCUT.ay;
@@ -91,7 +91,7 @@
     return Math.hypot(x - px, y - py);
   }
 
-  // Surface under a kart: 'road', 'dirt' (shortcut), 'boost' pad, or 'grass'.
+  // Surface under a kart: 'road', 'icecut' (shortcut), 'boost' pad, or 'snow'.
   var BOOST_PADS = [0.3, 0.48, 0.68, 0.86].map(function (f) {
     var p = pointAt(f, 0); return { x: p.x, y: p.y, angle: p.angle, r: 52 };
   });
@@ -101,8 +101,8 @@
       if (Math.hypot(x - b.x, y - b.y) < b.r) return 'boost';
     }
     if (Math.abs(near.side) <= ROAD_HALF) return 'road';
-    if (shortcutDistance(x, y) <= SHORTCUT.half) return 'dirt';
-    return 'grass';
+    if (shortcutDistance(x, y) <= SHORTCUT.half) return 'icecut';
+    return 'snow';
   }
 
   // Item rows: five boxes across the road at four places around the lap.
@@ -126,33 +126,13 @@
   })();
   var START_FRAC = START_INDEX / LINE.length;
 
-  // Starting grid: eight slots, two abreast, just behind the start line.
+  // Starting grid: five slots in 2-2-1 rows behind the start line, every
+  // kart (72x48 world units) fully inside the road band (half-width 118).
   function gridSlot(slot) {
-    var row = Math.floor(slot / 2), col = slot % 2;
-    var back = 64 + row * 82;
-    var frac = START_FRAC - back / built.lapLength;
-    return pointAt(frac, col === 0 ? -48 : 48);
-  }
-
-  // Orchard trees and signs, placed once with a fixed seed so every run matches.
-  function seededScatter(count, seed) {
-    var s = seed >>> 0, out = [];
-    function rnd() { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }
-    var guard = 0;
-    while (out.length < count && guard++ < count * 40) {
-      var x = 120 + rnd() * 2440, y = 120 + rnd() * 1560;
-      var near = nearest(x, y, Math.floor(rnd() * LINE.length));
-      // Full search for scenery placement only (done once at load).
-      var minD = Infinity;
-      for (var i = 0; i < LINE.length; i += 6) {
-        var p = LINE[i], d = Math.hypot(p.x - x, p.y - y);
-        if (d < minD) minD = d;
-      }
-      if (minD > ROAD_HALF + 70 && shortcutDistance(x, y) > 110) {
-        out.push({ x: x, y: y, r: 26 + rnd() * 30, hue: rnd(), near: near.index });
-      }
-    }
-    return out;
+    var sides = [-48, 48, -48, 48, 0];
+    var backs = [64, 64, 146, 146, 228];
+    var frac = START_FRAC - backs[slot] / built.lapLength;
+    return pointAt(frac, sides[slot]);
   }
 
   NK.Track = {
@@ -167,7 +147,8 @@
     itemRows: ITEM_ROWS,
     gridSlot: gridSlot,
     shortcut: SHORTCUT,
-    trees: seededScatter(150, 20261222),
+    shortcutDistance: shortcutDistance,
+    pines: [],
     startFrac: START_FRAC
   };
 })();

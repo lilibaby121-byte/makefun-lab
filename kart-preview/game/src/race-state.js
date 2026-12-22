@@ -5,18 +5,15 @@
   var NK = (window.NeonKart = window.NeonKart || {});
 
   var ROSTER = [
-    { name: 'YOU',     color: '#ffd94d', dark: '#b8860b', player: true },
-    { name: 'Mango',   color: '#ff8a3c', dark: '#b85a1e' },
-    { name: 'Pico',    color: '#57c8ff', dark: '#2a7fb8' },
-    { name: 'Juniper', color: '#7ee787', dark: '#3d9950' },
-    { name: 'Biscuit', color: '#e8c07a', dark: '#a97e3f' },
-    { name: 'Taffy',   color: '#ff7ad9', dark: '#b84a99' },
-    { name: 'Clover',  color: '#3ecf8e', dark: '#1f8a5c' },
-    { name: 'Nimbus',  color: '#b8c4ff', dark: '#6a7ac9' }
+    { name: 'YOU',    color: '#ffd94d', dark: '#b8860b', player: true },
+    { name: 'Frost',  color: '#57c8ff', dark: '#2a7fb8' },
+    { name: 'Ember',  color: '#ff8a3c', dark: '#b85a1e' },
+    { name: 'Pine',   color: '#3ecf8e', dark: '#1f8a5c' },
+    { name: 'Aurora', color: '#ff7ad9', dark: '#b84a99' }
   ];
-  // Grid order: player starts 8th and earns the comeback, rivals seeded by skill.
-  var GRID_ORDER = [7, 3, 1, 5, 2, 6, 4, 0];
-  var AI_SKILL = [1, 0.965, 0.95, 0.94, 0.925, 0.91, 0.895, 0.88];
+  // Grid order 2-2-1: player starts 5th and earns the comeback.
+  var GRID_ORDER = [1, 2, 3, 4, 0];
+  var AI_SKILL = [1, 0.965, 0.95, 0.94, 0.925];
 
   function seededRandom(seed) {
     var s = seed >>> 0;
@@ -28,10 +25,11 @@
 
   function createRace(seed) {
     var state = {
-      phase: 'grid',           // grid -> countdown -> race -> results
-      time: 0, raceTime: 0, countdown: 3.6,
+      phase: 'grid',           // grid -> lights -> go -> racing -> results
+      phaseTime: 0, phaseLog: [{ phase: 'grid', at: 0 }],
+      time: 0, raceTime: 0, countdown: 2.4,
       karts: [], ranked: [], finishOrder: [],
-      hazards: NK.Items.makeHazards(),
+      hazards: NK.Hazards.makeHazards(),
       banner: '', bannerTime: -10,
       rnd: seededRandom(seed || 20261222),
       events: []
@@ -45,7 +43,7 @@
       var kart = NK.Physics.makeKart(rosterIndex, r.name, r.color, r.dark, r.player, slot);
       kart.aiSkill = AI_SKILL[slot];
       kart.aiOffset = (slot % 2 === 0 ? -1 : 1) * (18 + slot * 5);
-      kart.progress = -(64 + Math.floor(slot / 2) * 82) / NK.Track.lapLength - slot * 0.00001;
+      kart.progress = -[64, 64, 146, 146, 228][slot] / NK.Track.lapLength - slot * 0.00001;
       kart.raceDist = kart.progress * NK.Track.lapLength;
       kart.place = slot + 1;
       state.karts[rosterIndex] = kart;
@@ -54,10 +52,16 @@
     return state;
   }
 
-  function startCountdown(state) {
+  function setPhase(state, phase) {
+    state.phase = phase;
+    state.phaseTime = 0;
+    state.phaseLog.push({ phase: phase, at: state.time });
+  }
+
+  function startLights(state) {
     if (state.phase !== 'grid') return;
-    state.phase = 'countdown';
-    state.countdown = 3.6;
+    setPhase(state, 'lights');
+    state.countdown = 2.4; // three red lights, 0.8s apart, karts held
     state.lastBeep = 4;
   }
 
@@ -65,13 +69,15 @@
   // the keyboard/mouse, or from the demo driver in screenshot mode.
   function stepRace(state, playerInputs, dt) {
     state.time += dt;
+    state.phaseTime += dt;
     state.events = [];
 
     if (state.phase === 'grid') {
-      if (playerInputs.pressed || playerInputs.useItem) startCountdown(state);
+      // Tutorial grid holds at least 0.7s before any press starts the lights.
+      if (state.phaseTime >= 0.7 && (playerInputs.pressed || playerInputs.useItem)) startLights(state);
       return;
     }
-    if (state.phase === 'countdown') {
+    if (state.phase === 'lights') {
       state.countdown -= dt;
       var beep = Math.ceil(state.countdown);
       if (beep !== state.lastBeep && beep >= 0) {
@@ -79,7 +85,7 @@
         NK.Sfx.countBeep(beep === 0);
       }
       if (state.countdown <= 0) {
-        state.phase = 'race';
+        setPhase(state, 'go'); // green lights, karts released for 0.8s of GO
         state.raceTime = 0;
         state.banner = 'GO!';
         state.bannerTime = state.time;
@@ -87,6 +93,7 @@
       }
       return;
     }
+    if (state.phase === 'go' && state.phaseTime >= 0.8) setPhase(state, 'racing');
     if (state.phase === 'results') {
       // Winners keep rolling slowly behind the results card.
       state.karts.forEach(function (kart) {
@@ -130,7 +137,7 @@
 
     var pickupEvents = NK.Items.stepItemBoxes(state, dt, state.rnd);
     pickupEvents.forEach(function (e) { if (e.kart.isPlayer) NK.Sfx.pickup(); });
-    var hitEvents = NK.Items.stepHazards(state, dt);
+    var hitEvents = NK.Hazards.stepHazards(state, dt);
     hitEvents.forEach(function (e) {
       if (e.result === 'spin') NK.Sfx.hit();
       if (e.result === 'shield' && e.kart.isPlayer) NK.Sfx.shieldPop();
@@ -143,11 +150,11 @@
 
     // Race ends when the player finishes (rivals keep their live places), or
     // when every kart is home.
-    if (player.finished && state.phase === 'race') {
-      state.phase = 'results';
+    if (player.finished && (state.phase === 'racing' || state.phase === 'go')) {
+      setPhase(state, 'results');
       NK.Sfx.finish();
     }
   }
 
-  NK.Race = { createRace: createRace, stepRace: stepRace, startCountdown: startCountdown, ROSTER: ROSTER };
+  NK.Race = { createRace: createRace, stepRace: stepRace, startLights: startLights, ROSTER: ROSTER };
 })();

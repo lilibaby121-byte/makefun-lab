@@ -8,9 +8,9 @@
     engine: 355,          // px/s^2 at full throttle
     brake: 520,
     reverseTop: 150,
-    topSpeed: 468,        // px/s on asphalt
-    grassTop: 205,        // orchard grass bogs you down
-    dirtTop: 392,         // the shortcut is quick, not free
+    topSpeed: 468,        // px/s on the ice road
+    snowTop: 205,         // deep snow bogs you down
+    icecutTop: 392,       // the shortcut is quick, not free
     boostTop: 640,
     drag: 0.55,           // 1/s velocity damping toward heading
     grip: 7.5,            // how fast sideways velocity bleeds off
@@ -73,10 +73,10 @@
       kart.driftCharge = 0;
     }
 
-    // Surface caps the top speed; boost overrides the cap, grass punishes.
+    // Surface caps the top speed; boost overrides the cap, snow punishes.
     var cap = TUNING.topSpeed;
-    if (kart.surface === 'grass') cap = TUNING.grassTop;
-    if (kart.surface === 'dirt') cap = TUNING.dirtTop;
+    if (kart.surface === 'snow') cap = TUNING.snowTop;
+    if (kart.surface === 'icecut') cap = TUNING.icecutTop;
     if (kart.boost > 0 || kart.star > 0) cap = TUNING.boostTop;
     if (kart.surface === 'boost' && raceLive) {
       kart.boost = Math.max(kart.boost, 0.85);
@@ -107,7 +107,7 @@
     kart.y += kart.vy * dt;
     kart.speed = forwardSpeed;
 
-    // Keep karts inside the orchard fence.
+    // Keep karts inside the snowfield fence.
     kart.x = clamp(kart.x, 60, 2620);
     kart.y = clamp(kart.y, 60, 1740);
   }

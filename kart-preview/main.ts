@@ -24,4 +24,4 @@ const dossier = buildDossier(output, {
   game_max_bytes: 50331648,
 });
 writeFileSync(join(output, 'dossier.json'), dossier);
-console.log('Neon Orchard GP: game, screenshots and dossier.json written to ' + output);
+console.log('Snowfield Ice GP: game, screenshots and dossier.json written to ' + output);
