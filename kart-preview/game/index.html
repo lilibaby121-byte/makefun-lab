@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Orchard GP — Kart Racer</title>
+<style>
+  html,body{margin:0;padding:0;background:#101826;height:100%;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(120% 120% at 50% 20%,#1d2f4a 0%,#101826 60%,#0a101d 100%)}
+  canvas{width:min(100vw,177.78vh);height:min(56.25vw,100vh);display:block;
+    box-shadow:0 18px 60px rgba(0,0,0,.55);border-radius:6px;background:#79b657}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game" width="1280" height="720"></canvas></div>
+<script src="src/track-layout.js"></script>
+<script src="src/kart-physics.js"></script>
+<script src="src/items-and-hazards.js"></script>
+<script src="src/ai-racers.js"></script>
+<script src="src/lap-timing-and-positions.js"></script>
+<script src="src/audio-engine-sfx.js"></script>
+<script src="src/input-keyboard-mouse.js"></script>
+<script src="src/render-track-and-karts.js"></script>
+<script src="src/hud-and-screens.js"></script>
+<script src="src/race-state.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
